@@ -21,6 +21,7 @@ import {
   getAttendancePeriodForDate,
   getAttendancePeriod,
   getAttendancePeriodLockDate,
+  isAttendanceDateSaveable,
 } from "./utils/attendance-period.js";
 
 const ATTENDANCE_CODES = [
@@ -122,6 +123,12 @@ async function checkAttendanceWriteAccess(
   date: Date
 ): Promise<string | null> {
   const user = getAuthenticatedUser(req);
+
+  // Never allow attendance writes for tomorrow or any future date.
+  // This applies even to SUPER_ADMIN.
+  if (!isAttendanceDateSaveable(date)) {
+    return "Future attendance cannot be saved. You can only save attendance for today or past dates.";
+  }
 
   if (user.role === Role.SUPER_ADMIN) {
     return null;

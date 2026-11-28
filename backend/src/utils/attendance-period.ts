@@ -4,6 +4,57 @@ export interface AttendancePeriodDates {
   endDate: Date;
 }
 
+const BUSINESS_TIME_ZONE = "Africa/Algiers";
+
+/**
+ * Returns a date key in YYYY-MM-DD format using UTC calendar components.
+ * Attendance dates are stored as UTC midnight dates in the database.
+ */
+function toDateKey(date: Date): string {
+  if (Number.isNaN(date.getTime())) {
+    throw new Error("Invalid attendance date.");
+  }
+
+  const year = date.getUTCFullYear();
+  const month = String(date.getUTCMonth() + 1).padStart(2, "0");
+  const day = String(date.getUTCDate()).padStart(2, "0");
+
+  return `${year}-${month}-${day}`;
+}
+
+/**
+ * Returns today's date in the business timezone (Algeria).
+ */
+export function getAlgeriaTodayDateKey(now: Date = new Date()): string {
+  const parts = new Intl.DateTimeFormat("en-GB", {
+    timeZone: BUSINESS_TIME_ZONE,
+    year: "numeric",
+    month: "2-digit",
+    day: "2-digit",
+  }).formatToParts(now);
+
+  const year = parts.find((part) => part.type === "year")?.value;
+  const month = parts.find((part) => part.type === "month")?.value;
+  const day = parts.find((part) => part.type === "day")?.value;
+
+  if (!year || !month || !day) {
+    throw new Error("Could not determine the current Algeria date.");
+  }
+
+  return `${year}-${month}-${day}`;
+}
+
+/**
+ * Attendance can be saved only for today or a past date.
+ * Tomorrow and all future dates are rejected.
+ */
+export function isAttendanceDateSaveable(
+  attendanceDate: Date,
+  now: Date = new Date()
+): boolean {
+  return toDateKey(attendanceDate) <= getAlgeriaTodayDateKey(now);
+}
+
 /**
  * Returns the attendance period for a selected month.
  *
@@ -35,13 +86,10 @@ export function getAttendancePeriod(
 }
 
 /**
- * Returns the date when the period becomes locked.
  * Officers can modify attendance until the end of the third
  * calendar day after the period end.
  */
-export function getAttendancePeriodLockDate(
-  endDate: Date
-): Date {
+export function getAttendancePeriodLockDate(endDate: Date): Date {
   return new Date(
     Date.UTC(
       endDate.getUTCFullYear(),
@@ -51,8 +99,12 @@ export function getAttendancePeriodLockDate(
   );
 }
 
-
-export function getAttendancePeriodForDate(date: Date): AttendancePeriodDates {
+/**
+ * Returns the attendance period containing the supplied date.
+ */
+export function getAttendancePeriodForDate(
+  date: Date
+): AttendancePeriodDates {
   const year = date.getUTCFullYear();
   const month = date.getUTCMonth();
 
