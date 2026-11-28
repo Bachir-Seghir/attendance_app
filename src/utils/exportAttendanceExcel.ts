@@ -345,23 +345,27 @@ export async function exportAttendanceExcel({
     let r3Minutes = 0;
 
     const dailyValues = dates.map((date) => {
-      const record = attendanceMap.get(
-        `${employee.id}-${date}`
-      );
+  const record = attendanceMap.get(
+    `${employee.id}-${date}`
+  );
 
-      const dailyTotals = calculateDailyIntervalTotals(
-        record?.intervals ?? [],
-        date
-      );
+  const dailyTotals = calculateDailyIntervalTotals(
+    record?.intervals ?? [],
+    date
+  );
 
-      r1Minutes += dailyTotals.r1Minutes;
-      r2Minutes += dailyTotals.r2Minutes;
-      r3Minutes += dailyTotals.r3Minutes;
+  r1Minutes += dailyTotals.r1Minutes;
+  r2Minutes += dailyTotals.r2Minutes;
+  r3Minutes += dailyTotals.r3Minutes;
 
-      return dailyTotals.totalMinutes > 0
-        ? formatMinutesAsHours(dailyTotals.totalMinutes)
-        : "";
-    });
+  // Display interval hours when intervals exist.
+  if (dailyTotals.totalMinutes > 0) {
+    return formatMinutesAsHours(dailyTotals.totalMinutes);
+  }
+
+  // Otherwise display the attendance code (F, R, CA, CR, etc.).
+  return record?.value?.trim() || "";
+});
 
     const row = worksheet.addRow([
       employee.name,
