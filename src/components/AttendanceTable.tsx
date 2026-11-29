@@ -67,7 +67,7 @@ publicHolidayDates: Set<string>;
 
   canEditAttendance: boolean;
 
-
+cellErrors: Record<string, string>;
 
   onCreateInterval: (
 
@@ -320,6 +320,8 @@ function AttendanceTable({
   employees,
 
   attendance,
+
+  cellErrors,
 
   hasUnsavedChanges,
 
@@ -937,6 +939,8 @@ const handleCellEntry = (
 
                     const key = getCellKey(employee.id, date);
 
+                    const cellError = cellErrors[key];
+
                     const intervals = getCellIntervals(
 
                       employee.id,
@@ -1209,13 +1213,33 @@ const defaultCode =
       })}
     </div>
 
-    <button
-      type="button"
-      onClick={() => handleCellEntry(employee.id, date)}
-      className="w-full rounded-lg bg-emerald-600 py-2 text-sm font-semibold text-white hover:bg-emerald-700"
-    >
-      Save code
-    </button>
+    <div className="flex gap-2">
+  <button
+    type="button"
+    onClick={() => {
+      onSaveCode(employee.id, date, "");
+
+      setCodeValues((previous) => ({
+        ...previous,
+        [key]: "",
+      }));
+
+      setActiveCell(null);
+      setEditingGroupId(null);
+    }}
+    className="flex-1 rounded-lg border border-red-300 bg-white py-2 text-sm font-semibold text-red-600 transition hover:bg-red-50"
+  >
+    Clear code
+  </button>
+
+  <button
+    type="button"
+    onClick={() => handleCellEntry(employee.id, date)}
+    className="flex-1 rounded-lg bg-emerald-600 py-2 text-sm font-semibold text-white hover:bg-emerald-700"
+  >
+    Save code
+  </button>
+</div>
   </div>
 )}
 														{canEditAttendance && (

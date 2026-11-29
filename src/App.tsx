@@ -52,9 +52,11 @@ type PendingIntervalOperation =
 			endMinute: number;
 	  }
 	| {
-			type: "DELETE";
-			groupId: string;
-	  };
+    type: "DELETE";
+    groupId: string;
+    employeeId: number;
+    date: string;
+  };
 
 interface AttendanceAppProps {
 	canEditAttendance: boolean;
@@ -103,8 +105,21 @@ function AttendanceApp({
 	const [saveMessage, setSaveMessage] = useState("");
 	const [isLoadingAttendance, setIsLoadingAttendance] = useState(false);
 	const [attendanceError, setAttendanceError] = useState("");
+const [cellErrors, setCellErrors] = useState<Record<string, string>>({});
+  const attendancePeriod = getAttendancePeriod(periodMode, year, month);
+  const getCellKey = (employeeId: number, date: string) =>
+  `${employeeId}-${date.slice(0, 10)}`;
 
-	const attendancePeriod = getAttendancePeriod(periodMode, year, month);
+const clearCellError = (employeeId: number, date: string) => {
+  const key = getCellKey(employeeId, date);
+
+  setCellErrors((previous) => {
+    const updated = { ...previous };
+    delete updated[key];
+    return updated;
+  });
+};
+  
 	const loadDepartments = async () => {
 		const data = await getDepartments();
 
@@ -343,7 +358,7 @@ function AttendanceApp({
 		endMinute: number,
 	) => {
 		if (!canEditAttendance) return;
-
+clearCellError(employeeId, date);
 		const groupId = `draft-${crypto.randomUUID()}`;
 
 		const segments = buildIntervalSegments(
@@ -403,7 +418,7 @@ function AttendanceApp({
 		endMinute: number,
 	) => {
 		if (!canEditAttendance) return;
-
+clearCellError(employeeId, date);
 		const segments = buildIntervalSegments(
 			employeeId,
 			date,
@@ -468,7 +483,12 @@ function AttendanceApp({
 
 	const handleDeleteInterval = (groupId: string) => {
 		if (!canEditAttendance) return;
-
+const sourceRecord = attendance.find((record) =>
+  record.intervals.some((interval) => interval.groupId === groupId)
+);
+    if (sourceRecord) {
+  clearCellError(sourceRecord.employeeId, sourceRecord.date);
+}
 		setAttendance((previous) =>
 			previous
 				.map((record) => ({
@@ -497,7 +517,9 @@ function AttendanceApp({
 				...previous,
 				[groupId]: {
 					type: "DELETE",
-					groupId,
+groupId,
+employeeId: sourceRecord?.employeeId ?? 0,
+date: sourceRecord?.date.slice(0, 10) ?? "",
 				},
 			};
 		});
@@ -511,7 +533,7 @@ function AttendanceApp({
   value: string
 ) => {
   if (!canEditAttendance) return;
-
+clearCellError(employeeId, date);
   const normalizedValue = value.trim().toUpperCase();
   const key = `${employeeId}-${date}`;
 
@@ -537,9 +559,11 @@ function AttendanceApp({
         delete updated[groupId];
       } else {
         updated[groupId] = {
-          type: "DELETE",
-          groupId,
-        };
+  type: "DELETE",
+  groupId,
+  employeeId,
+  date,
+};
       }
     }
 
@@ -592,75 +616,143 @@ function AttendanceApp({
   };
   
 	const handleSaveAttendance = async () => {
-		if (!canEditAttendance || isSaving) return;
+  if (!canEditAttendance || isSaving) return;
 
-		const operations = Object.values(pendingOperations);
+  const operations = Object.values(pendingOperations);
+  const codes = Object.values(pendingCodes);
 
-		const codes = Object.values(pendingCodes);
+  if (operations.length === 0 && codes.length === 0) {
+    setSaveMessage(t("tools.noChangesToSave"));
+    return;
+  }
 
-if (operations.length === 0 && codes.length === 0) {
-			setSaveMessage(t("tools.noChangesToSave"));
-			return;
-		}
+  setIsSaving(true);
+  setSaveMessage("");
 
-		setIsSaving(true);
-		setSaveMessage("");
+  let failedOperation: PendingIntervalOperation | null = null;
 
-		try {
-			for (const operation of operations) {
-				switch (operation.type) {
-					case "CREATE":
-						await createAttendanceInterval({
-							employeeId: operation.employeeId,
-							date: operation.date,
-							startMinute: operation.startMinute,
-							endMinute: operation.endMinute,
-						});
-						break;
+  try {
+    for (const operation of operations) {
+      failedOperation = operation;
 
-					case "UPDATE":
-						await updateAttendanceInterval(operation.groupId, {
-							employeeId: operation.employeeId,
-							date: operation.date,
-							startMinute: operation.startMinute,
-							endMinute: operation.endMinute,
-						});
-						break;
+      switch (operation.type) {
+        case "CREATE":
+          await createAttendanceInterval({
+            employeeId: operation.employeeId,
+            date: operation.date,
+            startMinute: operation.startMinute,
+            endMinute: operation.endMinute,
+          });
+          break;
 
-					case "DELETE":
-						await deleteAttendanceInterval(operation.groupId);
-						break;
-				}
+        case "UPDATE":
+          await updateAttendanceInterval(operation.groupId, {
+            employeeId: operation.employeeId,
+            date: operation.date,
+            startMinute: operation.startMinute,
+            endMinute: operation.endMinute,
+          });
+          break;
 
-				// Remove each successful operation immediately.
-				// This prevents duplicate creation if a later operation fails.
-				setPendingOperations((previous) => {
-					const remaining = { ...previous };
-					delete remaining[operation.groupId];
-					return remaining;
-				});
-			}
-if (codes.length > 0) {
-  await saveAttendanceBatch(codes);
-  setPendingCodes({});
-}
-			const refreshedAttendance = await getAttendance(
-				attendancePeriod.startDate,
-				attendancePeriod.endDate,
-			);
+        case "DELETE":
+          await deleteAttendanceInterval(operation.groupId);
+          break;
+      }
 
-			setAttendance(refreshedAttendance);
-			setSaveMessage(t("tools.attendanceSaved"));
-		} catch (error) {
-			console.error("Failed to save attendance:", error);
+      // Remove successful operations immediately.
+      setPendingOperations((previous) => {
+        const remaining = { ...previous };
+        delete remaining[operation.groupId];
+        return remaining;
+      });
 
-			setSaveMessage(
-				error instanceof Error ? error.message : t("tools.saveError"),
-			);
-		} finally {
-			setIsSaving(false);
-		}
-	};
+      clearCellError(operation.employeeId, operation.date);
+
+      if (
+        operation.type !== "DELETE" &&
+        operation.endMinute > 1440
+      ) {
+        clearCellError(
+          operation.employeeId,
+          addDays(operation.date, 1)
+        );
+      }
+
+      failedOperation = null;
+    }
+
+    if (codes.length > 0) {
+      try {
+        await saveAttendanceBatch(codes);
+        codes.forEach((code) => {
+  clearCellError(code.employeeId, code.date);
+});
+        setPendingCodes({});
+      } catch (error) {
+        const message =
+          error instanceof Error ? error.message : t("tools.saveError");
+
+        // The batch failed, so highlight its submitted cells.
+        setCellErrors((previous) => {
+          const updated = { ...previous };
+
+          codes.forEach((code) => {
+            updated[getCellKey(code.employeeId, code.date)] = message;
+          });
+
+          return updated;
+        });
+
+        throw error;
+      }
+    }
+
+    const refreshedAttendance = await getAttendance(
+      attendancePeriod.startDate,
+      attendancePeriod.endDate,
+    );
+
+    setAttendance(refreshedAttendance);
+    setSaveMessage(t("tools.attendanceSaved"));
+  } catch (error) {
+    console.error("Failed to save attendance:", error);
+
+    const message =
+      error instanceof Error ? error.message : t("tools.saveError");
+
+    if (failedOperation) {
+      setCellErrors((previous) => {
+        const updated = { ...previous };
+
+        updated[
+          getCellKey(
+            failedOperation!.employeeId,
+            failedOperation!.date,
+          )
+        ] = message;
+
+        // Also highlight the next day for cross-midnight intervals.
+        if (
+          failedOperation!.type !== "DELETE" &&
+          failedOperation!.endMinute > 1440
+        ) {
+          updated[
+            getCellKey(
+              failedOperation!.employeeId,
+              addDays(failedOperation!.date, 1),
+            )
+          ] = message;
+        }
+
+        return updated;
+      });
+    }
+
+    setSaveMessage(message);
+  } finally {
+    setIsSaving(false);
+  }
+};
 
 	const handleMonthChange = (newMonth: number) => {
 		if (isSaving) {
@@ -810,6 +902,7 @@ if (codes.length > 0) {
 					canEditAttendance={canEditAttendance}
           publicHolidayDates={publicHolidayDates}
           onSaveCode={handleSaveCode}
+          cellErrors={cellErrors}
 				/>
 			</main>
 		</div>
