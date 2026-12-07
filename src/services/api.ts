@@ -60,7 +60,8 @@ export async function apiRequest<T>(
   } catch (error) {
     if (error instanceof TypeError) {
       throw new Error(
-        "Unable to connect to the server. Please check your connection and try again."
+        "Unable to connect to the server. Please check your connection and try again.",
+        { cause: error }
       );
     }
 

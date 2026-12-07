@@ -1,4 +1,4 @@
-function getAlgeriaDateKey(): string {
+export function getAlgeriaDateKey(): string {
   const parts = new Intl.DateTimeFormat("en-CA", {
     timeZone: "Africa/Algiers",
     year: "numeric",

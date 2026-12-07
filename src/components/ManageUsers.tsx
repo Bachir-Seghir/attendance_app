@@ -58,10 +58,36 @@ export default function ManageUsers({ departments }: ManageUsersProps) {
 
     //* Load all existing users whenever the management modal opens.
     useEffect(() => {
-        if (isManagementOpen) {
-            loadUsers();
-        }
-    }, [isManagementOpen]);
+        if (!isManagementOpen) return;
+
+        let cancelled = false;
+
+        const loadInitialUsers = async () => {
+            setIsLoading(true);
+            setError("");
+
+            try {
+                const data = await getUsers();
+                if (!cancelled) {
+                    setUsers(data);
+                }
+            } catch (err) {
+                if (!cancelled) {
+                    setError(err instanceof Error ? err.message : t("manageUsers.loadError"));
+                }
+            } finally {
+                if (!cancelled) {
+                    setIsLoading(false);
+                }
+            }
+        };
+
+        void loadInitialUsers();
+
+        return () => {
+            cancelled = true;
+        };
+    }, [isManagementOpen, t]);
 
     function openManagement() {
         setError("");

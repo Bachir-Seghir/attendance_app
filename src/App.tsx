@@ -19,7 +19,7 @@ import {
 	type AuthUser,
 	type Department,
 } from "./services/api";
-import { useAuth } from "./context/AuthContext";
+import { useAuth } from "./context/useAuth";
 import LoginPage from "./components/LoginPage";
 import { getUserPermissions } from "./utils/permissions";
 import AddDepartment from "./components/AddDepartment";
@@ -105,20 +105,7 @@ function AttendanceApp({
 	const [saveMessage, setSaveMessage] = useState("");
 	const [isLoadingAttendance, setIsLoadingAttendance] = useState(false);
 	const [attendanceError, setAttendanceError] = useState("");
-const [cellErrors, setCellErrors] = useState<Record<string, string>>({});
   const attendancePeriod = getAttendancePeriod(periodMode, year, month);
-  const getCellKey = (employeeId: number, date: string) =>
-  `${employeeId}-${date.slice(0, 10)}`;
-
-const clearCellError = (employeeId: number, date: string) => {
-  const key = getCellKey(employeeId, date);
-
-  setCellErrors((previous) => {
-    const updated = { ...previous };
-    delete updated[key];
-    return updated;
-  });
-};
   
 	const loadDepartments = async () => {
 		const data = await getDepartments();
@@ -142,7 +129,24 @@ const clearCellError = (employeeId: number, date: string) => {
     Object.keys(pendingCodes).length > 0;
   
 	useEffect(() => {
-		loadDepartments().catch(console.error);
+		let cancelled = false;
+
+		const loadInitialDepartments = async () => {
+			try {
+				const data = await getDepartments();
+				if (!cancelled) {
+					setDepartments(data);
+				}
+			} catch (error) {
+				console.error(error);
+			}
+		};
+
+		void loadInitialDepartments();
+
+		return () => {
+			cancelled = true;
+		};
 	}, []);
 
 	useEffect(() => {
@@ -263,8 +267,44 @@ const clearCellError = (employeeId: number, date: string) => {
 	};
 
 	useEffect(() => {
-		loadEmployees();
-	}, [attendancePeriod.startDate, attendancePeriod.endDate]);
+		let cancelled = false;
+
+		const loadInitialEmployees = async () => {
+			setIsLoadingEmployees(true);
+
+			try {
+				const data = await getEmployees(
+					false,
+					attendancePeriod.startDate,
+					attendancePeriod.endDate,
+				);
+
+				if (!cancelled) {
+					setEmployees(data);
+					setEmployeesError("");
+				}
+			} catch (error) {
+				if (!cancelled) {
+					console.error("Failed to load employees:", error);
+					setEmployeesError(
+						error instanceof Error
+							? error.message
+							: t("tools.loadingEmployeesError"),
+					);
+				}
+			} finally {
+				if (!cancelled) {
+					setIsLoadingEmployees(false);
+				}
+			}
+		};
+
+		void loadInitialEmployees();
+
+		return () => {
+			cancelled = true;
+		};
+	}, [attendancePeriod.startDate, attendancePeriod.endDate, t]);
 
 	useEffect(() => {
 		let cancelled = false;
@@ -358,7 +398,6 @@ const clearCellError = (employeeId: number, date: string) => {
 		endMinute: number,
 	) => {
 		if (!canEditAttendance) return;
-clearCellError(employeeId, date);
 		const groupId = `draft-${crypto.randomUUID()}`;
 
 		const segments = buildIntervalSegments(
@@ -418,7 +457,6 @@ clearCellError(employeeId, date);
 		endMinute: number,
 	) => {
 		if (!canEditAttendance) return;
-clearCellError(employeeId, date);
 		const segments = buildIntervalSegments(
 			employeeId,
 			date,
@@ -483,12 +521,6 @@ clearCellError(employeeId, date);
 
 	const handleDeleteInterval = (groupId: string) => {
 		if (!canEditAttendance) return;
-const sourceRecord = attendance.find((record) =>
-  record.intervals.some((interval) => interval.groupId === groupId)
-);
-    if (sourceRecord) {
-  clearCellError(sourceRecord.employeeId, sourceRecord.date);
-}
 		setAttendance((previous) =>
 			previous
 				.map((record) => ({
@@ -500,6 +532,10 @@ const sourceRecord = attendance.find((record) =>
 				.filter(
 					(record) => record.intervals.length > 0 || record.value.trim() !== "",
 				),
+		);
+
+		const sourceRecord = attendance.find((record) =>
+			record.intervals.some((interval) => interval.groupId === groupId),
 		);
 
 		setPendingOperations((previous) => {
@@ -517,9 +553,9 @@ const sourceRecord = attendance.find((record) =>
 				...previous,
 				[groupId]: {
 					type: "DELETE",
-groupId,
-employeeId: sourceRecord?.employeeId ?? 0,
-date: sourceRecord?.date.slice(0, 10) ?? "",
+					groupId,
+					employeeId: sourceRecord?.employeeId ?? 0,
+					date: sourceRecord?.date.slice(0, 10) ?? "",
 				},
 			};
 		});
@@ -533,7 +569,6 @@ date: sourceRecord?.date.slice(0, 10) ?? "",
   value: string
 ) => {
   if (!canEditAttendance) return;
-clearCellError(employeeId, date);
   const normalizedValue = value.trim().toUpperCase();
   const key = `${employeeId}-${date}`;
 
@@ -629,12 +664,8 @@ clearCellError(employeeId, date);
   setIsSaving(true);
   setSaveMessage("");
 
-  let failedOperation: PendingIntervalOperation | null = null;
-
   try {
     for (const operation of operations) {
-      failedOperation = operation;
-
       switch (operation.type) {
         case "CREATE":
           await createAttendanceInterval({
@@ -666,45 +697,11 @@ clearCellError(employeeId, date);
         return remaining;
       });
 
-      clearCellError(operation.employeeId, operation.date);
-
-      if (
-        operation.type !== "DELETE" &&
-        operation.endMinute > 1440
-      ) {
-        clearCellError(
-          operation.employeeId,
-          addDays(operation.date, 1)
-        );
-      }
-
-      failedOperation = null;
     }
 
     if (codes.length > 0) {
-      try {
-        await saveAttendanceBatch(codes);
-        codes.forEach((code) => {
-  clearCellError(code.employeeId, code.date);
-});
-        setPendingCodes({});
-      } catch (error) {
-        const message =
-          error instanceof Error ? error.message : t("tools.saveError");
-
-        // The batch failed, so highlight its submitted cells.
-        setCellErrors((previous) => {
-          const updated = { ...previous };
-
-          codes.forEach((code) => {
-            updated[getCellKey(code.employeeId, code.date)] = message;
-          });
-
-          return updated;
-        });
-
-        throw error;
-      }
+      await saveAttendanceBatch(codes);
+      setPendingCodes({});
     }
 
     const refreshedAttendance = await getAttendance(
@@ -719,34 +716,6 @@ clearCellError(employeeId, date);
 
     const message =
       error instanceof Error ? error.message : t("tools.saveError");
-
-    if (failedOperation) {
-      setCellErrors((previous) => {
-        const updated = { ...previous };
-
-        updated[
-          getCellKey(
-            failedOperation!.employeeId,
-            failedOperation!.date,
-          )
-        ] = message;
-
-        // Also highlight the next day for cross-midnight intervals.
-        if (
-          failedOperation!.type !== "DELETE" &&
-          failedOperation!.endMinute > 1440
-        ) {
-          updated[
-            getCellKey(
-              failedOperation!.employeeId,
-              addDays(failedOperation!.date, 1),
-            )
-          ] = message;
-        }
-
-        return updated;
-      });
-    }
 
     setSaveMessage(message);
   } finally {
@@ -902,7 +871,6 @@ clearCellError(employeeId, date);
 					canEditAttendance={canEditAttendance}
           publicHolidayDates={publicHolidayDates}
           onSaveCode={handleSaveCode}
-          cellErrors={cellErrors}
 				/>
 			</main>
 		</div>

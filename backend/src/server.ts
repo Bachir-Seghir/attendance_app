@@ -19,10 +19,10 @@ import usersRoutes from "./routes/users.js";
 
 import {
   getAttendancePeriodForDate,
-  getAttendancePeriod,
   getAttendancePeriodLockDate,
   isAttendanceDateSaveable,
 } from "./utils/attendance-period.js";
+import { Prisma } from "@prisma/client";
 
 const ATTENDANCE_CODES = [
   "R",
@@ -52,8 +52,6 @@ function isValidAttendanceValue(value: string): boolean {
   );
 }
 
-const ATTENDANCE_EDIT_DEADLINE_DAYS = 4;
-
 function getAuthenticatedUser(req: ExpressRequest) {
   return (req as AuthenticatedRequest).user!;
 }
@@ -77,18 +75,6 @@ function parseAttendanceDate(value: unknown): Date | null {
 
   return date;
 }
-
-function getAttendanceDeadline(date: Date): Date {
-  return new Date(
-    Date.UTC(
-      date.getUTCFullYear(),
-      date.getUTCMonth() + 1,
-      ATTENDANCE_EDIT_DEADLINE_DAYS,
-      22, 59, 59, 999
-    )
-  );
-}
-
 
 function isImmediatelyPreviousPeriod(
   periodStart: Date,
@@ -542,7 +528,7 @@ if (hasDateFilter) {
 
 const includeInactive = req.query.includeInactive === "true";
 
-const where: any = {
+const where: Prisma.EmployeeWhereInput = {
   ...(user.role === Role.ATTENDANCE_OFFICER
     ? { departmentId: user.departmentId! }
     : {}),
@@ -1084,8 +1070,6 @@ app.post("/api/attendance/batch",authenticateToken, authorizeRoles(Role.SUPER_AD
   });
   return;
     }
-    const user = getAuthenticatedUser(req);
-
 for (const change of changes) {
   if (!change || typeof change !== "object") {
     res.status(400).json({
@@ -1283,7 +1267,11 @@ app.post(
           return;
         }
 
-        const intervals = change.intervals.map((interval: any) => ({
+        const intervals = change.intervals.map((interval: {
+          groupId?: number;
+          startMinute?: number;
+          endMinute?: number;
+        }) => ({
           groupId: interval?.groupId,
           startMinute: interval?.startMinute,
           endMinute: interval?.endMinute,

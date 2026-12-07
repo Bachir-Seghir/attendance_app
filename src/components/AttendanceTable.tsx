@@ -13,6 +13,7 @@ getDefaultAttendanceCode,
 } from "../utils/attendanceCalculation";
 
 import type { DateKey } from "../utils/attendancePeriod";
+import { getAlgeriaDateKey } from "../utils/attendancePeriodLock";
 
 
 
@@ -66,8 +67,6 @@ publicHolidayDates: Set<string>;
 
 
   canEditAttendance: boolean;
-
-cellErrors: Record<string, string>;
 
   onCreateInterval: (
 
@@ -321,8 +320,6 @@ function AttendanceTable({
 
   attendance,
 
-  cellErrors,
-
   hasUnsavedChanges,
 
   isSaving,
@@ -383,17 +380,15 @@ const [codeValues, setCodeValues] = useState<Record<string, string>>({});
 
 
 
-  const filteredEmployees =
-
-    department === "all"
-
-      ? employees
-
-      : employees.filter(
-
-          (employee) => employee.department?.name === department
-
-        );
+  const filteredEmployees = useMemo(
+    () =>
+      department === "all"
+        ? employees
+        : employees.filter(
+            (employee) => employee.department?.name === department
+          ),
+    [department, employees]
+  );
 
 
 
@@ -401,6 +396,104 @@ const [codeValues, setCodeValues] = useState<Record<string, string>>({});
 
     `${employeeId}-${date}`;
 
+  const todayDateKey = getAlgeriaDateKey();
+
+  const validationErrors = useMemo(() => {
+    const errors = new Map<string, Set<string>>();
+    const visibleDates = new Set(dates);
+    const visibleEmployeeIds = new Set(
+      filteredEmployees.map((employee) => employee.id)
+    );
+
+    const addError = (employeeId: number, date: string, message: string) => {
+      if (!visibleEmployeeIds.has(employeeId) || !visibleDates.has(date)) {
+        return;
+      }
+
+      const key = getCellKey(employeeId, date);
+      const cellErrors = errors.get(key) ?? new Set<string>();
+      cellErrors.add(message);
+      errors.set(key, cellErrors);
+    };
+
+    for (const record of attendance) {
+      const date = record.date.slice(0, 10);
+
+      if (
+        date > todayDateKey &&
+        (record.value.trim() !== "" || record.intervals.length > 0)
+      ) {
+        addError(
+          record.employeeId,
+          date,
+          "Attendance cannot be entered for a future date."
+        );
+      }
+    }
+
+    const intervalsByEmployee = new Map<number, LogicalInterval[]>();
+
+    for (const interval of logicalIntervals) {
+      const employeeIntervals =
+        intervalsByEmployee.get(interval.employeeId) ?? [];
+      employeeIntervals.push(interval);
+      intervalsByEmployee.set(interval.employeeId, employeeIntervals);
+    }
+
+    for (const [employeeId, intervals] of intervalsByEmployee) {
+      for (let firstIndex = 0; firstIndex < intervals.length; firstIndex += 1) {
+        const first = intervals[firstIndex];
+        const firstStart =
+          Date.parse(`${first.date}T00:00:00.000Z`) / 60_000 +
+          first.startMinute;
+        const firstEnd =
+          Date.parse(`${first.date}T00:00:00.000Z`) / 60_000 +
+          first.endMinute;
+
+        for (
+          let secondIndex = firstIndex + 1;
+          secondIndex < intervals.length;
+          secondIndex += 1
+        ) {
+          const second = intervals[secondIndex];
+          const secondStart =
+            Date.parse(`${second.date}T00:00:00.000Z`) / 60_000 +
+            second.startMinute;
+          const secondEnd =
+            Date.parse(`${second.date}T00:00:00.000Z`) / 60_000 +
+            second.endMinute;
+          const overlapStart = Math.max(firstStart, secondStart);
+          const overlapEnd = Math.min(firstEnd, secondEnd);
+
+          if (overlapStart >= overlapEnd) continue;
+
+          const firstOverlapDay = Math.floor(overlapStart / 1440);
+          const lastOverlapDay = Math.ceil(overlapEnd / 1440) - 1;
+
+          for (
+            let day = firstOverlapDay;
+            day <= lastOverlapDay;
+            day += 1
+          ) {
+            const date = new Date(day * 86_400_000)
+              .toISOString()
+              .slice(0, 10);
+            addError(employeeId, date, "Attendance intervals overlap.");
+          }
+        }
+      }
+    }
+
+    return errors;
+  }, [
+    attendance,
+    dates,
+    filteredEmployees,
+    logicalIntervals,
+    todayDateKey,
+  ]);
+
+  const hasValidationErrors = validationErrors.size > 0;
 
 
  const getCellIntervals = (employeeId: number, date: string) =>
@@ -778,7 +871,9 @@ const handleCellEntry = (
 
             onClick={onSaveAttendance}
 
-            disabled={!hasUnsavedChanges || isSaving}
+            disabled={
+              !hasUnsavedChanges || isSaving || hasValidationErrors
+            }
 
             className="rounded-lg bg-orange-500 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-900 disabled:cursor-not-allowed disabled:opacity-90"
 
@@ -938,8 +1033,7 @@ const handleCellEntry = (
                   {dates.map((date) => {
 
                     const key = getCellKey(employee.id, date);
-
-                    const cellError = cellErrors[key];
+                    const cellValidationErrors = validationErrors.get(key);
 
                     const intervals = getCellIntervals(
 
@@ -983,8 +1077,17 @@ const defaultCode =
                     return (
 											<td
 												key={date}
+												title={
+													cellValidationErrors
+														? Array.from(cellValidationErrors).join(" ")
+														: undefined
+												}
 												className={`border-b border-l border-slate-100 p-1 text-center align-top ${
-													isWeekend(date) ? "bg-orange-100" : "bg-white"
+													cellValidationErrors
+														? "bg-red-50 ring-2 ring-inset ring-red-500"
+														: isWeekend(date)
+															? "bg-orange-100"
+															: "bg-white"
 												}`}
 												onBlur={(event) => {
 													if (

@@ -48,9 +48,39 @@ export default function ManageEmployees({
     };
 
     useEffect(() => {
-        if (isOpen) {
-            loadEmployees();
-        }
+        if (!isOpen) return;
+
+        let cancelled = false;
+
+        const loadInitialEmployees = async () => {
+            setIsLoading(true);
+            setError("");
+
+            try {
+                const data = await getEmployees(true);
+                if (!cancelled) {
+                    setEmployees(data);
+                }
+            } catch (err) {
+                if (!cancelled) {
+                    setError(
+                        err instanceof Error
+                            ? err.message
+                            : "Failed to load employees"
+                    );
+                }
+            } finally {
+                if (!cancelled) {
+                    setIsLoading(false);
+                }
+            }
+        };
+
+        void loadInitialEmployees();
+
+        return () => {
+            cancelled = true;
+        };
     }, [isOpen]);
 
     const resetForm = () => {
