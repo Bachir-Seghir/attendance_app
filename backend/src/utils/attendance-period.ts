@@ -1,4 +1,6 @@
 
+import { PeriodStartLock } from "@prisma/client";
+
 export interface AttendancePeriodDates {
   startDate: Date;
   endDate: Date;
@@ -98,6 +100,49 @@ export function getAttendancePeriodLockDate(endDate: Date): Date {
     )
   );
 }
+
+export function getPartialAttendancePeriodLockDates(startDate: Date): {
+  startDate: string;
+  endDate: string;
+  effectiveDate: string;
+} {
+  return {
+    startDate: toDateKey(startDate),
+    endDate: toDateKey(
+      new Date(
+        Date.UTC(
+          startDate.getUTCFullYear(),
+          startDate.getUTCMonth() + 1,
+          0
+        )
+      )
+    ),
+    effectiveDate: toDateKey(
+      new Date(
+        Date.UTC(
+          startDate.getUTCFullYear(),
+          startDate.getUTCMonth() + 1,
+          5
+        )
+      )
+    ),
+  };
+}
+
+export function isPartialAttendancePeriodLockActive(
+  startDate: Date,
+  periodStartLock: PeriodStartLock,
+  now: Date = new Date()
+): boolean {
+  if (periodStartLock === PeriodStartLock.LOCKED) return true;
+  if (periodStartLock === PeriodStartLock.UNLOCKED) return false;
+
+  return (
+    getAlgeriaTodayDateKey(now) >=
+    getPartialAttendancePeriodLockDates(startDate).effectiveDate
+  );
+}
+
 
 /**
  * Returns the attendance period containing the supplied date.

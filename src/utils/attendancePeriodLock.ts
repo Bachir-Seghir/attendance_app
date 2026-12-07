@@ -1,3 +1,5 @@
+import type { AttendancePeriodLockStatus } from "../services/api";
+
 export function getAlgeriaDateKey(): string {
   const parts = new Intl.DateTimeFormat("en-CA", {
     timeZone: "Africa/Algiers",
@@ -12,33 +14,21 @@ export function getAlgeriaDateKey(): string {
   return `${get("year")}-${get("month")}-${get("day")}`;
 }
 
-export function isPartialPeriodDateLocked(
+export function isAttendanceDateLocked(
   date: string,
-  periodStartDate: string,
-  periodMode: "COMPANY" | "CALENDAR"
+  periods: AttendancePeriodLockStatus[]
 ): boolean {
-  if (periodMode !== "COMPANY") return false;
-
-  const today = getAlgeriaDateKey();
-
-  const start = new Date(
-    `${periodStartDate.slice(0, 10)}T00:00:00.000Z`
+  const period = periods.find(
+    (item) => date >= item.startDate && date <= item.endDate
   );
 
-  const lockDate = new Date(start);
-  lockDate.setUTCMonth(lockDate.getUTCMonth() + 1);
-  lockDate.setUTCDate(5);
+  if (!period) return false;
 
-  const lockDateKey = lockDate.toISOString().slice(0, 10);
-
-  const end = new Date(start);
-  end.setUTCMonth(end.getUTCMonth() + 1, 0);
-
-  const firstPhaseEnd = end.toISOString().slice(0, 10);
+  const isPartialSegment =
+    date >= period.partialStartDate && date <= period.partialEndDate;
 
   return (
-    today >= lockDateKey &&
-    date >= periodStartDate.slice(0, 10) &&
-    date <= firstPhaseEnd
+    period.wholePeriodLocked ||
+    (isPartialSegment && period.partialLockActive)
   );
 }

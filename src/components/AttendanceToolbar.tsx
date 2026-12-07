@@ -8,6 +8,8 @@ import type {
   Employee,
   AttendanceRecord,
   AttendancePeriodLock,
+  AttendancePeriodLockStatus,
+  PeriodStartLockMode,
 } from "../services/api";
 import { useTranslation } from "react-i18next";
 import i18n from "../i18n";
@@ -28,6 +30,14 @@ interface AttendanceToolbarProps {
   isUpdatingPeriodLock: boolean;
   periodLockError: string;
   onPreviousPeriodLockChange: () => void;
+  attendancePeriodLocks: AttendancePeriodLockStatus[];
+  isLoadingAttendancePeriodLocks: boolean;
+  isUpdatingPartialPeriodLock: boolean;
+  partialPeriodLockError: string;
+  onPartialPeriodLockChange: (
+    startDate: string,
+    periodStartLock: PeriodStartLockMode
+  ) => void;
 periodMode: AttendancePeriodMode;
 onPeriodModeChange: (
   mode: AttendancePeriodMode
@@ -58,6 +68,11 @@ function AttendanceToolbar({
   isUpdatingPeriodLock,
   periodLockError,
   onPreviousPeriodLockChange,
+  attendancePeriodLocks,
+  isLoadingAttendancePeriodLocks,
+  isUpdatingPartialPeriodLock,
+  partialPeriodLockError,
+  onPartialPeriodLockChange,
 }: AttendanceToolbarProps) {
   const { t } = useTranslation();
 
@@ -125,6 +140,12 @@ const summary = {
     r1Minutes + r2Minutes + r3Minutes
   ),
 };
+
+const visiblePartialPeriods = attendancePeriodLocks.filter(
+  (period) =>
+    period.partialStartDate <= endDate &&
+    period.partialEndDate >= startDate
+);
 
   const locale = i18n.language.startsWith("en")
     ? "en-US"
@@ -700,6 +721,92 @@ return (
             <p className="w-full text-sm text-red-600">
               {periodLockError}
             </p>
+          )}
+        </div>
+      )}
+
+      {canManagePeriodLock && (
+        <div className="mt-3 space-y-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
+          <div>
+            <p className="text-sm font-semibold text-slate-800">
+              First-part attendance lock
+            </p>
+            <p className="text-xs text-slate-500">
+              The 21st through the end of the month locks automatically on the
+              5th of the following month.
+            </p>
+          </div>
+
+          {isLoadingAttendancePeriodLocks ? (
+            <p className="text-xs text-slate-500">
+              Loading first-part lock status...
+            </p>
+          ) : visiblePartialPeriods.length > 0 ? (
+            <div className="space-y-2">
+              {visiblePartialPeriods.map((period) => {
+                const isManuallyUnlocked =
+                  period.periodStartLock === "UNLOCKED";
+                const lockDescription =
+                  period.periodStartLock === "LOCKED"
+                    ? "Manually locked"
+                    : isManuallyUnlocked
+                      ? "Manually unlocked"
+                      : period.partialLockActive
+                        ? "Automatically locked"
+                        : "Open until the scheduled lock date";
+
+                return (
+                  <div
+                    key={period.startDate}
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-lg bg-white px-3 py-2"
+                  >
+                    <div>
+                      <p className="text-sm font-medium text-slate-800">
+                        {period.partialStartDate} – {period.partialEndDate}
+                      </p>
+                      <p
+                        className={`text-xs font-semibold ${
+                          period.partialLockActive
+                            ? "text-amber-700"
+                            : "text-emerald-700"
+                        }`}
+                      >
+                        {lockDescription}
+                      </p>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() =>
+                        onPartialPeriodLockChange(
+                          period.startDate,
+                          isManuallyUnlocked ? "AUTO" : "UNLOCKED"
+                        )
+                      }
+                      disabled={
+                        isLoadingAttendancePeriodLocks ||
+                        isUpdatingPartialPeriodLock
+                      }
+                      className="rounded-lg bg-amber-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-amber-700 disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      {isUpdatingPartialPeriodLock
+                        ? "Updating..."
+                        : isManuallyUnlocked
+                          ? "Restore automatic lock"
+                          : "Unlock segment"}
+                    </button>
+                  </div>
+                );
+              })}
+            </div>
+          ) : (
+            <p className="text-xs text-slate-500">
+              No first-part lock segment in the displayed date range.
+            </p>
+          )}
+
+          {partialPeriodLockError && (
+            <p className="text-sm text-red-600">{partialPeriodLockError}</p>
           )}
         </div>
       )}

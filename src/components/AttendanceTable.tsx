@@ -2,7 +2,11 @@
 
 import { useMemo, useState } from "react";
 
-import type { Employee, AttendanceRecord } from "../services/api";
+import type {
+  Employee,
+  AttendanceRecord,
+  AttendancePeriodLockStatus,
+} from "../services/api";
 
 import {
 
@@ -13,7 +17,10 @@ getDefaultAttendanceCode,
 } from "../utils/attendanceCalculation";
 
 import type { DateKey } from "../utils/attendancePeriod";
-import { getAlgeriaDateKey } from "../utils/attendancePeriodLock";
+import {
+  getAlgeriaDateKey,
+  isAttendanceDateLocked,
+} from "../utils/attendancePeriodLock";
 
 
 
@@ -67,6 +74,10 @@ publicHolidayDates: Set<string>;
 
 
   canEditAttendance: boolean;
+  canBypassAttendanceLocks: boolean;
+  attendancePeriodLocks: AttendancePeriodLockStatus[];
+  isLoadingAttendancePeriodLocks: boolean;
+  attendancePeriodLocksError: string;
 
   onCreateInterval: (
 
@@ -335,6 +346,10 @@ function AttendanceTable({
   attendanceError,
 
   canEditAttendance,
+  canBypassAttendanceLocks,
+  attendancePeriodLocks,
+  isLoadingAttendancePeriodLocks,
+  attendancePeriodLocksError,
 
   onCreateInterval,
 
@@ -494,6 +509,15 @@ const [codeValues, setCodeValues] = useState<Record<string, string>>({});
   ]);
 
   const hasValidationErrors = validationErrors.size > 0;
+  const periodLockStatusReady =
+    canBypassAttendanceLocks ||
+    (!isLoadingAttendancePeriodLocks &&
+      !attendancePeriodLocksError &&
+      dates.every((date) =>
+        attendancePeriodLocks.some(
+          (period) => date >= period.startDate && date <= period.endDate
+        )
+      ));
 
 
  const getCellIntervals = (employeeId: number, date: string) =>
@@ -872,7 +896,10 @@ const handleCellEntry = (
             onClick={onSaveAttendance}
 
             disabled={
-              !hasUnsavedChanges || isSaving || hasValidationErrors
+              !hasUnsavedChanges ||
+              isSaving ||
+              hasValidationErrors ||
+              !periodLockStatusReady
             }
 
             className="rounded-lg bg-orange-500 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-900 disabled:cursor-not-allowed disabled:opacity-90"
@@ -899,7 +926,12 @@ const handleCellEntry = (
 
       )}
 
-
+      {attendancePeriodLocksError && !canBypassAttendanceLocks && (
+        <p className="text-end font-semibold bg-red-50 px-6 py-3 text-sm text-red-700">
+          Could not verify attendance period locks. Editing is disabled.
+          {" "}{attendancePeriodLocksError}
+        </p>
+      )}
 
       <div className="overflow-x-auto">
 
@@ -1034,6 +1066,21 @@ const handleCellEntry = (
 
                     const key = getCellKey(employee.id, date);
                     const cellValidationErrors = validationErrors.get(key);
+                    const isDateLocked = isAttendanceDateLocked(
+                      date,
+                      attendancePeriodLocks
+                    );
+                    const hasPeriodLockStatus = attendancePeriodLocks.some(
+                      (period) =>
+                        date >= period.startDate && date <= period.endDate
+                    );
+                    const canEditThisCell =
+                      canEditAttendance &&
+                      (canBypassAttendanceLocks ||
+                        (!isLoadingAttendancePeriodLocks &&
+                          !attendancePeriodLocksError &&
+                          hasPeriodLockStatus &&
+                          !isDateLocked));
 
                     const intervals = getCellIntervals(
 
@@ -1080,11 +1127,15 @@ const defaultCode =
 												title={
 													cellValidationErrors
 														? Array.from(cellValidationErrors).join(" ")
+														: isDateLocked
+															? "This attendance date is locked."
 														: undefined
 												}
 												className={`border-b border-l border-slate-100 p-1 text-center align-top ${
 													cellValidationErrors
 														? "bg-red-50 ring-2 ring-inset ring-red-500"
+														: isDateLocked
+															? "bg-slate-100 ring-1 ring-inset ring-slate-400"
 														: isWeekend(date)
 															? "bg-orange-100"
 															: "bg-white"
@@ -1115,7 +1166,7 @@ const defaultCode =
           {intervals.length} Period(s)
         </span>
 
-        {canEditAttendance && (
+        {canEditThisCell && (
           <button
             title="Ajouter Heures Sup."
             type="button"
@@ -1129,7 +1180,7 @@ const defaultCode =
     ) : record?.value?.trim() || defaultCode ? (
       <button
         type="button"
-        disabled={!canEditAttendance}
+        disabled={!canEditThisCell}
         onClick={() => {
           setCodeValues((previous) => ({
             ...previous,
@@ -1145,7 +1196,7 @@ const defaultCode =
       >
         {record?.value?.trim() || defaultCode}
       </button>
-    ) : canEditAttendance ? (
+    ) : canEditThisCell ? (
       <div className="relative h-12 w-12">
         <input
           title="Enter 1–8 hours or an attendance code"
@@ -1241,7 +1292,7 @@ const defaultCode =
 																		{formatSegmentTime(segment.endMinute)}
 																	</span>
 
-																	{canEditAttendance && (
+																	{canEditThisCell && (
 																		<span className="flex gap-1">
 																			<button
 																				type="button"
@@ -1275,7 +1326,7 @@ const defaultCode =
 															{" | "}
 															R3: {formatMinutesAsHours(totalsForDay.r3Minutes)}
 														</div>
-{canEditAttendance && (
+{canEditThisCell && (
   <div className="space-y-2 border-t border-slate-200 pt-2">
     <label className="block text-xs font-semibold text-slate-700">
       Attendance code
@@ -1345,7 +1396,7 @@ const defaultCode =
 </div>
   </div>
 )}
-														{canEditAttendance && (
+														{canEditThisCell && (
 															<>
 																<div className="flex gap-2">
 																	<label className="flex-1 text-xs font-semibold text-green-500">

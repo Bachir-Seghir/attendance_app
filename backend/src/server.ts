@@ -5,7 +5,7 @@ import cors from "cors";
 import dotenv from "dotenv";
 import prisma from "./lib/prisma.js";
 import authRoutes from "./routes/auth.js";
-import { Role } from "@prisma/client";
+import { PeriodStartLock, Prisma, Role } from "@prisma/client";
 import express, {
     type Request as ExpressRequest,
     type Response as ExpressResponse,
@@ -20,9 +20,10 @@ import usersRoutes from "./routes/users.js";
 import {
   getAttendancePeriodForDate,
   getAttendancePeriodLockDate,
+  getPartialAttendancePeriodLockDates,
+  isPartialAttendancePeriodLockActive,
   isAttendanceDateSaveable,
 } from "./utils/attendance-period.js";
-import { Prisma } from "@prisma/client";
 
 const ATTENDANCE_CODES = [
   "R",
@@ -101,6 +102,45 @@ function isImmediatelyPreviousPeriod(
   );
 }
 
+function toDateKey(date: Date): string {
+  return date.toISOString().slice(0, 10);
+}
+
+function getAttendancePeriodLockStatus(
+  period: {
+    startDate: Date;
+    endDate: Date;
+    previousPeriodUnlocked: boolean;
+    periodStartLock: PeriodStartLock;
+  },
+  now: Date
+) {
+  const partialDates = getPartialAttendancePeriodLockDates(period.startDate);
+  const partialLockActive = isPartialAttendancePeriodLockActive(
+    period.startDate,
+    period.periodStartLock,
+    now
+  );
+  const isPreviousPeriod = isImmediatelyPreviousPeriod(
+    period.startDate,
+    period.endDate,
+    now
+  );
+  const wholePeriodLocked =
+    now >= getAttendancePeriodLockDate(period.endDate) &&
+    !(isPreviousPeriod && period.previousPeriodUnlocked);
+
+  return {
+    ...period,
+    startDate: toDateKey(period.startDate),
+    endDate: toDateKey(period.endDate),
+    partialStartDate: partialDates.startDate,
+    partialEndDate: partialDates.endDate,
+    partialLockActive,
+    wholePeriodLocked,
+  };
+}
+
 
 
 async function checkAttendanceWriteAccess(
@@ -161,25 +201,31 @@ async function checkAttendanceWriteAccess(
     },
     select: {
       previousPeriodUnlocked: true,
+      periodStartLock: true,
     },
   });
 
   const now = new Date();
-  const lockDate = getAttendancePeriodLockDate(endDate);
-
-  // Before the automatic lock date, attendance remains editable.
-  if (now < lockDate) {
-    return null;
-  }
-
-  // Only the immediately previous period can be manually unlocked.
-  const isPreviousPeriod = isImmediatelyPreviousPeriod(
-    startDate,
-    endDate,
+  const lockStatus = getAttendancePeriodLockStatus(
+    {
+      startDate,
+      endDate,
+      previousPeriodUnlocked: period?.previousPeriodUnlocked ?? false,
+      periodStartLock: period?.periodStartLock ?? PeriodStartLock.AUTO,
+    },
     now
   );
+  const attendanceDateKey = toDateKey(date);
 
-  if (isPreviousPeriod && period?.previousPeriodUnlocked) {
+  if (
+    lockStatus.partialLockActive &&
+    attendanceDateKey >= lockStatus.partialStartDate &&
+    attendanceDateKey <= lockStatus.partialEndDate
+  ) {
+    return "This part of the attendance period is locked. Contact your manager if it needs to be reopened.";
+  }
+
+  if (!lockStatus.wholePeriodLocked) {
     return null;
   }
 
@@ -1957,6 +2003,156 @@ app.patch(
       console.error("Error updating attendance period:", error);
       res.status(500).json({
         message: "Failed to update attendance period.",
+      });
+    }
+  }
+);
+
+app.get(
+  "/api/attendance-period/locks",
+  authenticateToken,
+  async (req, res) => {
+    try {
+      const startDate = parseAttendanceDate(req.query.startDate);
+      const endDate = parseAttendanceDate(req.query.endDate);
+
+      if (!startDate || !endDate || startDate > endDate) {
+        return res.status(400).json({
+          status: "error",
+          message: "Valid startDate and endDate are required (YYYY-MM-DD).",
+        });
+      }
+
+      const rangeDays =
+        (endDate.getTime() - startDate.getTime()) / 86_400_000;
+
+      if (rangeDays > 62) {
+        return res.status(400).json({
+          status: "error",
+          message: "The attendance period range cannot exceed 63 days.",
+        });
+      }
+
+      const periods = new Map<string, {
+        startDate: Date;
+        endDate: Date;
+      }>();
+      const cursor = new Date(startDate);
+
+      while (cursor <= endDate) {
+        const period = getAttendancePeriodForDate(cursor);
+        periods.set(toDateKey(period.startDate), period);
+        cursor.setTime(period.endDate.getTime() + 86_400_000);
+      }
+
+      const periodDates = Array.from(periods.values());
+      const storedPeriods = await prisma.attendancePeriod.findMany({
+        where: {
+          OR: periodDates.map((period) => ({
+            startDate: period.startDate,
+            endDate: period.endDate,
+          })),
+        },
+        select: {
+          startDate: true,
+          endDate: true,
+          previousPeriodUnlocked: true,
+          periodStartLock: true,
+        },
+      });
+      const storedPeriodsByStartDate = new Map(
+        storedPeriods.map((period) => [toDateKey(period.startDate), period])
+      );
+      const now = new Date();
+
+      res.json({
+        status: "success",
+        periods: periodDates.map((period) => {
+          const storedPeriod = storedPeriodsByStartDate.get(
+            toDateKey(period.startDate)
+          );
+
+          return getAttendancePeriodLockStatus(
+            {
+              ...period,
+              previousPeriodUnlocked:
+                storedPeriod?.previousPeriodUnlocked ?? false,
+              periodStartLock:
+                storedPeriod?.periodStartLock ?? PeriodStartLock.AUTO,
+            },
+            now
+          );
+        }),
+      });
+    } catch (error) {
+      console.error("Error fetching attendance period locks:", error);
+      res.status(500).json({
+        status: "error",
+        message: "Failed to fetch attendance period locks.",
+      });
+    }
+  }
+);
+
+app.patch(
+  "/api/attendance-period/partial-lock",
+  authenticateToken,
+  authorizeRoles(Role.SUPER_ADMIN, Role.MANAGER),
+  async (req, res) => {
+    try {
+      const startDate = parseAttendanceDate(req.body?.startDate);
+      const { periodStartLock } = req.body ?? {};
+
+      if (
+        !startDate ||
+        toDateKey(getAttendancePeriodForDate(startDate).startDate) !==
+          toDateKey(startDate)
+      ) {
+        return res.status(400).json({
+          status: "error",
+          message: "A valid company-period startDate (the 21st) is required.",
+        });
+      }
+
+      if (
+        periodStartLock !== PeriodStartLock.AUTO &&
+        periodStartLock !== PeriodStartLock.LOCKED &&
+        periodStartLock !== PeriodStartLock.UNLOCKED
+      ) {
+        return res.status(400).json({
+          status: "error",
+          message: "periodStartLock must be AUTO, LOCKED, or UNLOCKED.",
+        });
+      }
+
+      const { startDate: periodStartDate, endDate } =
+        getAttendancePeriodForDate(startDate);
+      const period = await prisma.attendancePeriod.upsert({
+        where: {
+          startDate_endDate: {
+            startDate: periodStartDate,
+            endDate,
+          },
+        },
+        update: {
+          periodStartLock,
+        },
+        create: {
+          startDate: periodStartDate,
+          endDate,
+          periodStartLock,
+        },
+      });
+
+      res.json({
+        status: "success",
+        period: getAttendancePeriodLockStatus(period, new Date()),
+      });
+    } catch (error) {
+      console.error("Error updating partial attendance period lock:", error);
+      res.status(500).json({
+        status: "error",
+        message: "Failed to update partial attendance period lock.",
       });
     }
   }

@@ -80,10 +80,28 @@ export interface AttendancePeriodLock {
   previousPeriodUnlocked: boolean;
 }
 
+export type PeriodStartLockMode = "AUTO" | "LOCKED" | "UNLOCKED";
+
+export interface AttendancePeriodLockStatus {
+  startDate: string;
+  endDate: string;
+  previousPeriodUnlocked: boolean;
+  periodStartLock: PeriodStartLockMode;
+  partialStartDate: string;
+  partialEndDate: string;
+  partialLockActive: boolean;
+  wholePeriodLocked: boolean;
+}
+
 interface AttendancePeriodLockResponse {
   status: string;
   message?: string;
   period: AttendancePeriodLock;
+}
+
+interface AttendancePeriodLocksResponse {
+  status: string;
+  periods: AttendancePeriodLockStatus[];
 }
 
 export async function getPreviousAttendancePeriod(): Promise<AttendancePeriodLock> {
@@ -104,6 +122,33 @@ export async function setPreviousAttendancePeriodLock(
       body: JSON.stringify({ unlocked }),
     }
   );
+
+  return response.period;
+}
+
+export async function getAttendancePeriodLocks(
+  startDate: string,
+  endDate: string
+): Promise<AttendancePeriodLockStatus[]> {
+  const query = new URLSearchParams({ startDate, endDate });
+  const response = await apiRequest<AttendancePeriodLocksResponse>(
+    `/attendance-period/locks?${query}`
+  );
+
+  return response.periods;
+}
+
+export async function setAttendancePeriodStartLock(
+  startDate: string,
+  periodStartLock: PeriodStartLockMode
+): Promise<AttendancePeriodLockStatus> {
+  const response = await apiRequest<{
+    status: string;
+    period: AttendancePeriodLockStatus;
+  }>("/attendance-period/partial-lock", {
+    method: "PATCH",
+    body: JSON.stringify({ startDate, periodStartLock }),
+  });
 
   return response.period;
 }

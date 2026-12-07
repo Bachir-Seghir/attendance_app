@@ -12,8 +12,12 @@ import {
 	deleteAttendanceInterval,
 	getPreviousAttendancePeriod,
 	setPreviousAttendancePeriodLock,
+	getAttendancePeriodLocks,
+	setAttendancePeriodStartLock,
 	saveAttendanceBatch,
 	type AttendancePeriodLock,
+	type AttendancePeriodLockStatus,
+	type PeriodStartLockMode,
 	type AttendanceRecord,
 	type Employee,
 	type AuthUser,
@@ -122,6 +126,14 @@ function AttendanceApp({
 	const [isLoadingPeriodLock, setIsLoadingPeriodLock] = useState(false);
 	const [isUpdatingPeriodLock, setIsUpdatingPeriodLock] = useState(false);
 	const [periodLockError, setPeriodLockError] = useState("");
+	const [attendancePeriodLocks, setAttendancePeriodLocks] = useState<
+		AttendancePeriodLockStatus[]
+	>([]);
+	const [isLoadingAttendancePeriodLocks, setIsLoadingAttendancePeriodLocks] =
+		useState(true);
+	const [isUpdatingPartialPeriodLock, setIsUpdatingPartialPeriodLock] =
+		useState(false);
+	const [partialPeriodLockError, setPartialPeriodLockError] = useState("");
   const publicHolidayDates = new Set<string>();
   
   const hasPendingChanges =
@@ -186,6 +198,75 @@ function AttendanceApp({
 		};
 	}, [canManagePeriodLock]);
 
+	useEffect(() => {
+		let cancelled = false;
+		let requestInFlight = false;
+
+		const loadAttendancePeriodLocks = async (initialLoad = false) => {
+			if (requestInFlight) return;
+			requestInFlight = true;
+
+			if (initialLoad) {
+				setIsLoadingAttendancePeriodLocks(true);
+			}
+
+			try {
+				const locks = await getAttendancePeriodLocks(
+					attendancePeriod.startDate,
+					attendancePeriod.endDate,
+				);
+
+				if (!cancelled) {
+					setAttendancePeriodLocks(locks);
+					setPartialPeriodLockError("");
+				}
+			} catch (error) {
+				if (!cancelled) {
+					setAttendancePeriodLocks([]);
+					setPartialPeriodLockError(
+						error instanceof Error
+							? error.message
+							: "Failed to load attendance lock status.",
+					);
+				}
+			} finally {
+				requestInFlight = false;
+				if (!cancelled) {
+					if (initialLoad) {
+						setIsLoadingAttendancePeriodLocks(false);
+					}
+				}
+			}
+		};
+
+		void loadAttendancePeriodLocks(true);
+		const refreshInterval = window.setInterval(
+			() => void loadAttendancePeriodLocks(),
+			60_000,
+		);
+		const handleWindowFocus = () => {
+			void loadAttendancePeriodLocks();
+		};
+		const handleVisibilityChange = () => {
+			if (document.visibilityState === "visible") {
+				void loadAttendancePeriodLocks();
+			}
+		};
+
+		window.addEventListener("focus", handleWindowFocus);
+		document.addEventListener("visibilitychange", handleVisibilityChange);
+
+		return () => {
+			cancelled = true;
+			window.clearInterval(refreshInterval);
+			window.removeEventListener("focus", handleWindowFocus);
+			document.removeEventListener(
+				"visibilitychange",
+				handleVisibilityChange,
+			);
+		};
+	}, [attendancePeriod.startDate, attendancePeriod.endDate]);
+
 	const handlePreviousPeriodLockChange = async () => {
 		if (!canManagePeriodLock || !previousPeriod || isUpdatingPeriodLock) {
 			return;
@@ -211,6 +292,21 @@ function AttendanceApp({
 				await setPreviousAttendancePeriodLock(newUnlockedState);
 
 			setPreviousPeriod(updatedPeriod);
+
+			try {
+				const updatedLocks = await getAttendancePeriodLocks(
+					attendancePeriod.startDate,
+					attendancePeriod.endDate,
+				);
+				setAttendancePeriodLocks(updatedLocks);
+				setPartialPeriodLockError("");
+			} catch (error) {
+				setPartialPeriodLockError(
+					error instanceof Error
+						? error.message
+						: "Failed to refresh attendance lock status.",
+				);
+			}
 		} catch (error) {
 			console.error(`Failed to ${action} previous attendance period:`, error);
 
@@ -221,6 +317,55 @@ function AttendanceApp({
 			);
 		} finally {
 			setIsUpdatingPeriodLock(false);
+		}
+	};
+
+	const handlePartialPeriodLockChange = async (
+		startDate: string,
+		periodStartLock: PeriodStartLockMode,
+	) => {
+		if (!canManagePeriodLock || isUpdatingPartialPeriodLock) return;
+
+		const action =
+			periodStartLock === "UNLOCKED" ? "unlock" : "restore automatic locking for";
+		const confirmed = window.confirm(
+			periodStartLock === "UNLOCKED"
+				? `Unlock the 21st-to-month-end segment of the period starting ${startDate}?`
+				: `Restore automatic locking for the period starting ${startDate}?`,
+		);
+
+		if (!confirmed) return;
+
+		setIsUpdatingPartialPeriodLock(true);
+		setPartialPeriodLockError("");
+
+		try {
+			const updatedPeriod = await setAttendancePeriodStartLock(
+				startDate,
+				periodStartLock,
+			);
+			setAttendancePeriodLocks((previous) => {
+				const existing = previous.some(
+					(period) => period.startDate === updatedPeriod.startDate,
+				);
+
+				return existing
+					? previous.map((period) =>
+							period.startDate === updatedPeriod.startDate
+								? updatedPeriod
+								: period,
+						)
+					: [...previous, updatedPeriod];
+			});
+		} catch (error) {
+			console.error(`Failed to ${action} attendance period lock:`, error);
+			setPartialPeriodLockError(
+				error instanceof Error
+					? error.message
+					: `Failed to ${action} attendance period lock.`,
+			);
+		} finally {
+			setIsUpdatingPartialPeriodLock(false);
 		}
 	};
 
@@ -849,6 +994,11 @@ function AttendanceApp({
 					isUpdatingPeriodLock={isUpdatingPeriodLock}
 					periodLockError={periodLockError}
 					onPreviousPeriodLockChange={handlePreviousPeriodLockChange}
+					attendancePeriodLocks={attendancePeriodLocks}
+					isLoadingAttendancePeriodLocks={isLoadingAttendancePeriodLocks}
+					isUpdatingPartialPeriodLock={isUpdatingPartialPeriodLock}
+					partialPeriodLockError={partialPeriodLockError}
+					onPartialPeriodLockChange={handlePartialPeriodLockChange}
 				/>
 
 				<AttendanceTable
@@ -869,6 +1019,10 @@ function AttendanceApp({
 					isLoadingAttendance={isLoadingAttendance}
 					attendanceError={attendanceError}
 					canEditAttendance={canEditAttendance}
+					canBypassAttendanceLocks={user.role === "SUPER_ADMIN"}
+					attendancePeriodLocks={attendancePeriodLocks}
+					isLoadingAttendancePeriodLocks={isLoadingAttendancePeriodLocks}
+					attendancePeriodLocksError={partialPeriodLockError}
           publicHolidayDates={publicHolidayDates}
           onSaveCode={handleSaveCode}
 				/>
