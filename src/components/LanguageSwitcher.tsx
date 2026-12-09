@@ -2,7 +2,7 @@
 import { useTranslation } from "react-i18next";
 
 export default function LanguageSwitcher({ bg }: { bg : string}) {
-  const { i18n } = useTranslation();
+  const { i18n, t } = useTranslation();
 
   const changeLanguage = (language: "fr" | "en") => {
     i18n.changeLanguage(language);
@@ -17,7 +17,7 @@ export default function LanguageSwitcher({ bg }: { bg : string}) {
         changeLanguage(e.target.value as "fr" | "en")
       }
                 className={`bg-${bg} text-white w-full appearance-none rounded-lg  px-3 py-2 pr-7 text-sm`}
-      aria-label="Select language"
+      aria-label={t("language.select")}
     >
       <option value="fr">🇫🇷 Fr</option>
       <option value="en">🇬🇧 En</option>

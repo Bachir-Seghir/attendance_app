@@ -1,5 +1,6 @@
 
 import { useState } from "react";
+import { useTranslation } from "react-i18next";
 import { apiRequest, type Department } from "../services/api";
 
 interface ManageDepartmentsProps {
@@ -11,6 +12,7 @@ export default function ManageDepartments({
     departments,
     onDepartmentsChanged,
 }: ManageDepartmentsProps) {
+    const { t } = useTranslation();
     const [isOpen, setIsOpen] = useState(false);
     const [editingId, setEditingId] = useState<number | null>(null);
     const [editingName, setEditingName] = useState("");
@@ -35,7 +37,7 @@ export default function ManageDepartments({
         const name = editingName.trim();
 
         if (!name) {
-            setError("Department name is required.");
+            setError(t("manageDepartments.nameRequired"));
             return;
         }
 
@@ -53,12 +55,12 @@ export default function ManageDepartments({
 
             setEditingId(null);
             setEditingName("");
-            setSuccess("Department updated successfully.");
+            setSuccess(t("manageDepartments.updated"));
         } catch (err) {
             setError(
                 err instanceof Error
                     ? err.message
-                    : "Failed to update department."
+                    : t("manageDepartments.updateError")
             );
         } finally {
             setBusyId(null);
@@ -67,7 +69,7 @@ export default function ManageDepartments({
 
     const handleDelete = async (department: Department) => {
         const confirmed = window.confirm(
-            `Are you sure you want to delete "${department.name}"?`
+            t("manageDepartments.confirmDelete", { name: department.name })
         );
 
         if (!confirmed) return;
@@ -87,12 +89,12 @@ export default function ManageDepartments({
                 cancelEditing();
             }
 
-            setSuccess("Department deleted successfully.");
+            setSuccess(t("manageDepartments.deleted"));
         } catch (err) {
             setError(
                 err instanceof Error
                     ? err.message
-                    : "Failed to delete department."
+                    : t("manageDepartments.deleteError")
             );
         } finally {
             setBusyId(null);
@@ -110,7 +112,7 @@ export default function ManageDepartments({
                 }}
                 className="px-4 py-2 rounded-lg border border-slate-300 bg-emerald-700 text-white  hover:bg-emerald-900 hover:cursor-pointer"
             >
-                Gérer Les Structures
+                {t("manageDepartments.manageButton")}
             </button>
 
             {isOpen && (
@@ -126,7 +128,7 @@ export default function ManageDepartments({
                     <div className="w-full max-w-xl max-h-[85vh] overflow-y-auto rounded-xl bg-white shadow-xl">
                         <div className="flex items-center justify-between border-b border-gray-200 px-6 py-4">
                             <h2 className="text-lg font-semibold text-gray-800">
-                                Gérer Les Structures
+                                {t("manageDepartments.manageButton")}
                             </h2>
 
                             <button
@@ -137,7 +139,7 @@ export default function ManageDepartments({
                                 }}
                                 disabled={busyId !== null}
                                 className="text-2xl text-gray-400 hover:text-gray-700 disabled:opacity-50"
-                                aria-label="Close modal"
+                                aria-label={t("manageDepartments.close")}
                             >
                                 ×
                             </button>
@@ -158,7 +160,7 @@ export default function ManageDepartments({
 
                             {departments.length === 0 ? (
                                 <p className="text-sm text-gray-500">
-                                    No departments found.
+                                    {t("manageDepartmentsList.noDepartments")}
                                 </p>
                             ) : (
                                 <div className="divide-y divide-gray-200">
@@ -193,8 +195,8 @@ export default function ManageDepartments({
                                                         className="rounded-lg bg-blue-600 px-3 py-2 text-sm font-medium text-white hover:bg-blue-700 disabled:bg-gray-400"
                                                     >
                                                         {busyId === department.id
-                                                            ? "Saving..."
-                                                            : "Save"}
+                                                            ? t("manageDepartments.savingChanges")
+                                                            : t("common.save")}
                                                     </button>
 
                                                     <button
@@ -203,7 +205,7 @@ export default function ManageDepartments({
                                                         disabled={busyId !== null}
                                                         className="rounded-lg border border-gray-300 px-3 py-2 text-sm"
                                                     >
-                                                        Cancel
+                                                        {t("manageDepartments.cancel")}
                                                     </button>
                                                 </div>
                                             ) : (
@@ -221,7 +223,7 @@ export default function ManageDepartments({
                                                             disabled={busyId !== null}
                                                             className="rounded-lg border border-gray-300 px-3 py-2 text-sm text-gray-700 hover:bg-gray-50 disabled:opacity-50"
                                                         >
-                                                            Edit
+                                                            {t("common.edit")}
                                                         </button>
 
                                                         <button
@@ -233,8 +235,8 @@ export default function ManageDepartments({
                                                             className="rounded-lg border border-red-200 px-3 py-2 text-sm text-red-600 hover:bg-red-50 disabled:opacity-50"
                                                         >
                                                             {busyId === department.id
-                                                                ? "Deleting..."
-                                                                : "Delete"}
+                                                                ? t("manageDepartments.deleting")
+                                                                : t("common.delete")}
                                                         </button>
                                                     </div>
                                                 </>

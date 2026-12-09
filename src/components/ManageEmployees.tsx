@@ -1,5 +1,6 @@
 
 import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
 import {
     apiRequest,
     getEmployees,
@@ -16,6 +17,7 @@ export default function ManageEmployees({
     departments,
     onEmployeesChanged,
 }: ManageEmployeesProps) {
+    const { t } = useTranslation();
     const [employees, setEmployees] = useState<Employee[]>([]);
     const [isOpen, setIsOpen] = useState(false);
     const [showInactive, setShowInactive] = useState(false);
@@ -40,7 +42,7 @@ export default function ManageEmployees({
             setError(
                 err instanceof Error
                     ? err.message
-                    : "Failed to load employees"
+                    : t("manageEmployees.loadError")
             );
         } finally {
             setIsLoading(false);
@@ -66,7 +68,7 @@ export default function ManageEmployees({
                     setError(
                         err instanceof Error
                             ? err.message
-                            : "Failed to load employees"
+                            : t("manageEmployees.loadError")
                     );
                 }
             } finally {
@@ -81,7 +83,7 @@ export default function ManageEmployees({
         return () => {
             cancelled = true;
         };
-    }, [isOpen]);
+    }, [isOpen, t]);
 
     const resetForm = () => {
         setEditingId(null);
@@ -105,12 +107,12 @@ export default function ManageEmployees({
         const parsedDepartmentId = Number(departmentId);
 
         if (!trimmedName || trimmedName.length > 100) {
-            setError("Employee name must be between 1 and 100 characters.");
+            setError(t("manageEmployees.nameLength"));
             return;
         }
 
         if (!Number.isInteger(parsedDepartmentId) || parsedDepartmentId <= 0) {
-            setError("Please select a valid department.");
+            setError(t("manageEmployees.validDepartment"));
             return;
         }
 
@@ -128,7 +130,7 @@ export default function ManageEmployees({
                     }),
                 });
 
-                setSuccess("Employee updated successfully.");
+                setSuccess(t("manageEmployees.updated"));
             } else {
                 await apiRequest("/employees", {
                     method: "POST",
@@ -138,7 +140,7 @@ export default function ManageEmployees({
                     }),
                 });
 
-                setSuccess("Employee added successfully.");
+                setSuccess(t("manageEmployees.added"));
             }
 
             resetForm();
@@ -148,7 +150,7 @@ export default function ManageEmployees({
             setError(
                 err instanceof Error
                     ? err.message
-                    : "Failed to save employee"
+                    : t("manageEmployees.saveError")
             );
         } finally {
             setIsLoading(false);
@@ -158,7 +160,7 @@ export default function ManageEmployees({
     const handleDeactivate = async (employee: Employee) => {
         if (
             !window.confirm(
-                `Deactivate ${employee.name}? Their attendance history will be preserved.`
+                t("manageEmployees.confirmDeactivate", { name: employee.name })
             )
         ) {
             return;
@@ -173,14 +175,14 @@ export default function ManageEmployees({
                 method: "DELETE",
             });
 
-            setSuccess(`${employee.name} was deactivated.`);
+            setSuccess(t("manageEmployees.deactivated", { name: employee.name }));
             await loadEmployees();
             await onEmployeesChanged();
         } catch (err) {
             setError(
                 err instanceof Error
                     ? err.message
-                    : "Failed to deactivate employee"
+                    : t("manageEmployees.deactivateError")
             );
         } finally {
             setBusyId(null);
@@ -197,14 +199,14 @@ export default function ManageEmployees({
                 method: "PATCH",
             });
 
-            setSuccess(`${employee.name} was reactivated.`);
+            setSuccess(t("manageEmployees.reactivated", { name: employee.name }));
             await loadEmployees();
             await onEmployeesChanged();
         } catch (err) {
             setError(
                 err instanceof Error
                     ? err.message
-                    : "Failed to reactivate employee"
+                    : t("manageEmployees.reactivateError")
             );
         } finally {
             setBusyId(null);
@@ -226,7 +228,7 @@ export default function ManageEmployees({
                 }}
                 className="rounded-lg  px-4 py-2 text-white bg-orange-500 hover:bg-orange-600 hover:cursor-pointer"
             >
-                Manage Employees
+                {t("manageEmployees.button")}
             </button>
 
             {isOpen && (
@@ -234,7 +236,7 @@ export default function ManageEmployees({
                     <div className="max-h-[90vh] w-full max-w-4xl overflow-y-auto rounded-xl bg-white p-6 shadow-xl">
                         <div className="mb-6 flex items-center justify-between">
                             <h2 className="text-xl font-semibold text-gray-800">
-                                Employee Management
+                                {t("manageEmployees.title")}
                             </h2>
 
                             <button
@@ -263,13 +265,15 @@ export default function ManageEmployees({
                             className="mb-6 rounded-lg border border-gray-200 bg-gray-50 p-4"
                         >
                             <h3 className="mb-4 font-semibold text-gray-700">
-                                {editingId !== null ? "Edit Employee" : "Add Employee"}
+                                {editingId !== null
+                                    ? t("manageEmployees.editEmployee")
+                                    : t("manageEmployees.addEmployee")}
                             </h3>
 
                             <div className="grid gap-4 md:grid-cols-2">
                                 <div>
                                     <label className="mb-1 block text-sm font-medium text-gray-600">
-                                        Employee Name
+                                        {t("manageEmployees.employeeName")}
                                     </label>
 
                                     <input
@@ -277,7 +281,7 @@ export default function ManageEmployees({
                                         value={name}
                                         onChange={(event) => setName(event.target.value)}
                                         maxLength={100}
-                                        placeholder="Enter employee name"
+                                        placeholder={t("manageEmployees.namePlaceholder")}
                                         className="w-full rounded-lg border border-gray-300 px-3 py-2 outline-none focus:ring-2 focus:ring-emerald-600"
                                         required
                                     />
@@ -285,7 +289,7 @@ export default function ManageEmployees({
 
                                 <div>
                                     <label className="mb-1 block text-sm font-medium text-gray-600">
-                                        Department
+                                        {t("manageEmployees.department")}
                                     </label>
 
                                     <select
@@ -296,7 +300,7 @@ export default function ManageEmployees({
                                         className="w-full rounded-lg border border-gray-300 px-3 py-2 outline-none focus:ring-2 focus:ring-emerald-600"
                                         required
                                     >
-                                        <option value="">Select department</option>
+                                        <option value="">{t("manageEmployees.selectDepartment")}</option>
 
                                         {departments.map((department) => (
                                             <option
@@ -317,10 +321,10 @@ export default function ManageEmployees({
                                     className="rounded-lg bg-emerald-700 px-4 py-2 text-white hover:bg-emerald-800 disabled:opacity-50"
                                 >
                                     {isLoading
-                                        ? "Saving..."
+                                        ? t("manageEmployees.saving")
                                         : editingId !== null
-                                          ? "Update Employee"
-                                          : "Add Employee"}
+                                          ? t("manageEmployees.update")
+                                          : t("manageEmployees.add")}
                                 </button>
 
                                 {editingId !== null && (
@@ -329,7 +333,7 @@ export default function ManageEmployees({
                                         onClick={resetForm}
                                         className="rounded-lg border border-gray-300 px-4 py-2 text-gray-700 hover:bg-gray-100"
                                     >
-                                        Cancel
+                                        {t("manageEmployees.cancel")}
                                     </button>
                                 )}
                             </div>
@@ -337,7 +341,9 @@ export default function ManageEmployees({
 
                         <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
                             <h3 className="font-semibold text-gray-700">
-                                {showInactive ? "Inactive Employees" : "Active Employees"}
+                                {showInactive
+                                    ? t("manageEmployees.inactive")
+                                    : t("manageEmployees.active")}
                             </h3>
 
                             <button
@@ -351,27 +357,27 @@ export default function ManageEmployees({
                                 className="text-sm font-medium text-emerald-700 hover:underline"
                             >
                                 {showInactive
-                                    ? "View Active Employees"
-                                    : "View Inactive Employees"}
+                                    ? t("manageEmployees.viewActive")
+                                    : t("manageEmployees.viewInactive")}
                             </button>
                         </div>
 
                         {isLoading && employees.length === 0 ? (
                             <p className="py-6 text-center text-gray-500">
-                                Loading employees...
+                                {t("manageEmployees.loading")}
                             </p>
                         ) : visibleEmployees.length === 0 ? (
                             <p className="py-6 text-center text-gray-500">
-                                No employees found.
+                                {t("manageEmployees.noneFound")}
                             </p>
                         ) : (
                             <div className="overflow-x-auto">
                                 <table className="w-full min-w-150 border-collapse text-sm">
                                     <thead>
                                         <tr className="border-b bg-gray-100 text-left text-gray-600">
-                                            <th className="p-3">Employee</th>
-                                            <th className="p-3">Department</th>
-                                            <th className="p-3">Actions</th>
+                                            <th className="p-3">{t("manageEmployees.employeeName")}</th>
+                                            <th className="p-3">{t("manageEmployees.department")}</th>
+                                            <th className="p-3">{t("manageEmployees.actions")}</th>
                                         </tr>
                                     </thead>
 
@@ -398,7 +404,7 @@ export default function ManageEmployees({
                                                                     onClick={() => handleEdit(employee)}
                                                                     className="rounded-md bg-blue-50 px-3 py-1.5 text-blue-700 hover:bg-blue-100"
                                                                 >
-                                                                    Edit
+                                                                    {t("manageEmployees.edit")}
                                                                 </button>
 
                                                                 <button
@@ -407,7 +413,7 @@ export default function ManageEmployees({
                                                                     onClick={() => handleDeactivate(employee)}
                                                                     className="rounded-md bg-red-50 px-3 py-1.5 text-red-700 hover:bg-red-100 disabled:opacity-50"
                                                                 >
-                                                                    Deactivate
+                                                                    {t("manageEmployees.deactivate")}
                                                                 </button>
                                                             </>
                                                         )}
@@ -419,7 +425,7 @@ export default function ManageEmployees({
                                                                 onClick={() => handleReactivate(employee)}
                                                                 className="rounded-md bg-emerald-50 px-3 py-1.5 text-emerald-700 hover:bg-emerald-100 disabled:opacity-50"
                                                             >
-                                                                Reactivate
+                                                                {t("manageEmployees.reactivate")}
                                                             </button>
                                                         )}
                                                     </div>
@@ -437,7 +443,7 @@ export default function ManageEmployees({
                                 onClick={() => setIsOpen(false)}
                                 className="rounded-lg border border-gray-300 px-4 py-2 text-gray-700 hover:bg-gray-100"
                             >
-                                Close
+                                {t("manageEmployees.close")}
                             </button>
                         </div>
                     </div>

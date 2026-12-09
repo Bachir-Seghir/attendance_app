@@ -1,5 +1,6 @@
 
 import ExcelJS from "exceljs";
+import i18n from "../i18n";
 import type {
   Employee,
   AttendanceRecord,
@@ -36,6 +37,7 @@ export async function exportAttendanceExcel({
 }: ExportAttendanceOptions) {
   const dates = getDatesBetween(startDate, endDate);
   const totalDays = dates.length;
+  const locale = i18n.language.startsWith("fr") ? "fr-FR" : "en-US";
 
   // --------------------------------------------------
   // FILTER EMPLOYEES
@@ -55,7 +57,7 @@ export async function exportAttendanceExcel({
   }
 
   if (filteredEmployees.length === 0) {
-    throw new Error("No employees found to export.");
+    throw new Error(i18n.t("tools.noEmployeesToExport"));
   }
 
   const totalEmployees = filteredEmployees.length;
@@ -66,16 +68,16 @@ export async function exportAttendanceExcel({
 
   const workbook = new ExcelJS.Workbook();
 
-  workbook.creator = "Platform de Pointage";
+  workbook.creator = i18n.t("app.title");
   workbook.created = new Date();
 
-  const worksheet = workbook.addWorksheet("Pointage Mensuel");
+  const worksheet = workbook.addWorksheet(i18n.t("exportAttendance.sheetTitle"));
 
   const totalColumns = totalDays + 6;
   const firstDateColumn = 7;
 
   const formatDate = (date: DateKey) =>
-    new Date(`${date}T00:00:00.000Z`).toLocaleDateString("fr-FR", {
+    new Date(`${date}T00:00:00.000Z`).toLocaleDateString(locale, {
       day: "2-digit",
       month: "short",
       year: "numeric",
@@ -121,7 +123,7 @@ export async function exportAttendanceExcel({
 
   const summary = [
     {
-      label: "HEURES NORMALES",
+      label: i18n.t("exportAttendance.normalHours"),
       value: formatMinutesAsHours(totalR1Minutes),
       background: "FFECFDF5",
       border: "FFA7F3D0",
@@ -129,7 +131,7 @@ export async function exportAttendanceExcel({
       valueColor: "FF064E3B",
     },
     {
-      label: "HEURES SUPPLÉMENTAIRES",
+      label: i18n.t("exportAttendance.overtimeHours"),
       value: formatMinutesAsHours(
         totalR2Minutes + totalR3Minutes
       ),
@@ -139,7 +141,7 @@ export async function exportAttendanceExcel({
       valueColor: "FF78350F",
     },
     {
-      label: "TOTAL HEURES",
+      label: i18n.t("exportAttendance.totalHours"),
       value: formatMinutesAsHours(
         totalR1Minutes + totalR2Minutes + totalR3Minutes
       ),
@@ -149,7 +151,7 @@ export async function exportAttendanceExcel({
       valueColor: "FF0F172A",
     },
     {
-      label: "PERSONNEL TOTAL",
+      label: i18n.t("exportAttendance.totalEmployees"),
       value: String(totalEmployees),
       background: "FF065F46",
       border: "FF065F46",
@@ -166,8 +168,7 @@ export async function exportAttendanceExcel({
 
   const titleCell = worksheet.getCell(1, 1);
 
-  titleCell.value =
-    `POINTAGE - ${formatDate(startDate).toUpperCase()} AU ${formatDate(endDate).toUpperCase()}`;
+  titleCell.value = `${i18n.t("exportAttendance.title").toUpperCase()} - ${formatDate(startDate).toUpperCase()} ${i18n.t("exportAttendance.to").toUpperCase()} ${formatDate(endDate).toUpperCase()}`;
 
   titleCell.font = {
     bold: true,
@@ -276,11 +277,11 @@ export async function exportAttendanceExcel({
     worksheet.mergeCells(6, column, 7, column);
   });
 
-  worksheet.getCell("A6").value = "Employee";
-  worksheet.getCell("B6").value = "HN";
-  worksheet.getCell("C6").value = "HS";
-  worksheet.getCell("E6").value = "All";
-  worksheet.getCell("F6").value = "CR";
+  worksheet.getCell("A6").value = i18n.t("exportAttendance.employee");
+  worksheet.getCell("B6").value = i18n.t("exportAttendance.normalHoursShort");
+  worksheet.getCell("C6").value = i18n.t("exportAttendance.overtimeHoursShort");
+  worksheet.getCell("E6").value = i18n.t("exportAttendance.total");
+  worksheet.getCell("F6").value = i18n.t("exportAttendance.crBalance");
 
   worksheet.getCell("B7").value = "R1";
   worksheet.getCell("C7").value = "R2";
@@ -291,7 +292,7 @@ export async function exportAttendanceExcel({
 
     const day = currentDate.getUTCDate();
 
-    const weekday = currentDate.toLocaleDateString("fr-FR", {
+    const weekday = currentDate.toLocaleDateString(locale, {
       weekday: "short",
       timeZone: "UTC",
     });
@@ -505,7 +506,7 @@ export async function exportAttendanceExcel({
 
   const departmentSuffix =
     department === "all"
-      ? "Toutes_Les_Structures"
+      ? i18n.t("exportAttendance.allDepartments")
       : department;
 
   const safeDepartmentSuffix = departmentSuffix.replace(

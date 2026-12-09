@@ -23,7 +23,7 @@ export default function LoginPage() {
       await login(email, password);
     } catch (err) {
       setError(
-        err instanceof Error ? err.message : "Login failed."
+        err instanceof Error ? err.message : t("login.failed")
       );
     } finally {
       setIsSubmitting(false);

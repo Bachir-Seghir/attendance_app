@@ -181,7 +181,7 @@ function AttendanceApp({
 					setPeriodLockError(
 						error instanceof Error
 							? error.message
-							: "Failed to load attendance period status.",
+							: t("attendanceLocks.loadError"),
 					);
 				}
 			} finally {
@@ -196,7 +196,7 @@ function AttendanceApp({
 		return () => {
 			cancelled = true;
 		};
-	}, [canManagePeriodLock]);
+	}, [canManagePeriodLock, t]);
 
 	useEffect(() => {
 		let cancelled = false;
@@ -226,7 +226,7 @@ function AttendanceApp({
 					setPartialPeriodLockError(
 						error instanceof Error
 							? error.message
-							: "Failed to load attendance lock status.",
+							: t("attendanceLocks.updateError"),
 					);
 				}
 			} finally {
@@ -265,7 +265,7 @@ function AttendanceApp({
 				handleVisibilityChange,
 			);
 		};
-	}, [attendancePeriod.startDate, attendancePeriod.endDate]);
+	}, [attendancePeriod.startDate, attendancePeriod.endDate, t]);
 
 	const handlePreviousPeriodLockChange = async () => {
 		if (!canManagePeriodLock || !previousPeriod || isUpdatingPeriodLock) {
@@ -278,8 +278,8 @@ function AttendanceApp({
 
 		const confirmed = window.confirm(
 			newUnlockedState
-				? "Are you sure you want to unlock the previous attendance period?"
-				: "Are you sure you want to lock the previous attendance period again?",
+				? t("attendanceLocks.confirmUnlockPrevious")
+				: t("attendanceLocks.confirmLockPrevious"),
 		);
 
 		if (!confirmed) return;
@@ -304,7 +304,7 @@ function AttendanceApp({
 				setPartialPeriodLockError(
 					error instanceof Error
 						? error.message
-						: "Failed to refresh attendance lock status.",
+						: t("attendanceLocks.refreshError"),
 				);
 			}
 		} catch (error) {
@@ -313,7 +313,7 @@ function AttendanceApp({
 			setPeriodLockError(
 				error instanceof Error
 					? error.message
-					: `Failed to ${action} the previous attendance period.`,
+					: t("attendanceLocks.updatePreviousError"),
 			);
 		} finally {
 			setIsUpdatingPeriodLock(false);
@@ -326,12 +326,10 @@ function AttendanceApp({
 	) => {
 		if (!canManagePeriodLock || isUpdatingPartialPeriodLock) return;
 
-		const action =
-			periodStartLock === "UNLOCKED" ? "unlock" : "restore automatic locking for";
 		const confirmed = window.confirm(
 			periodStartLock === "UNLOCKED"
-				? `Unlock the 21st-to-month-end segment of the period starting ${startDate}?`
-				: `Restore automatic locking for the period starting ${startDate}?`,
+				? t("attendanceLocks.confirmUnlockSegment", { date: startDate })
+				: t("attendanceLocks.confirmRestoreAutomatic", { date: startDate }),
 		);
 
 		if (!confirmed) return;
@@ -358,11 +356,11 @@ function AttendanceApp({
 					: [...previous, updatedPeriod];
 			});
 		} catch (error) {
-			console.error(`Failed to ${action} attendance period lock:`, error);
+			console.error("Failed to update attendance period lock:", error);
 			setPartialPeriodLockError(
 				error instanceof Error
 					? error.message
-					: `Failed to ${action} attendance period lock.`,
+					: t("attendanceLocks.updateError"),
 			);
 		} finally {
 			setIsUpdatingPartialPeriodLock(false);
@@ -1032,8 +1030,15 @@ function AttendanceApp({
 }
 
 export default function App() {
-	const { t } = useTranslation();
+	const { t, i18n } = useTranslation();
 	const { user, isLoading, logout } = useAuth();
+
+	useEffect(() => {
+		document.documentElement.lang = i18n.language.startsWith("fr")
+			? "fr"
+			: "en";
+		document.title = t("app.title");
+	}, [i18n.language, t]);
 
 	if (isLoading) {
 		return (

@@ -1,5 +1,6 @@
 
 import { useState } from "react";
+import { useTranslation } from "react-i18next";
 import { apiRequest } from "../services/api";
 
 interface AddDepartmentProps {
@@ -9,6 +10,7 @@ interface AddDepartmentProps {
 export default function AddDepartment({
     onDepartmentAdded,
 }: AddDepartmentProps) {
+    const { t } = useTranslation();
     const [isOpen, setIsOpen] = useState(false);
     const [name, setName] = useState("");
     const [isSaving, setIsSaving] = useState(false);
@@ -30,7 +32,7 @@ export default function AddDepartment({
         const departmentName = name.trim();
 
         if (!departmentName) {
-            setError("Please enter a department name.");
+            setError(t("manageDepartments.enterName"));
             return;
         }
 
@@ -47,12 +49,12 @@ export default function AddDepartment({
             await onDepartmentAdded();
 
             setName("");
-            setSuccess("Department created successfully.");
+            setSuccess(t("manageDepartments.created"));
         } catch (err) {
             setError(
                 err instanceof Error
                     ? err.message
-                    : "Unable to create department."
+                    : t("manageDepartments.createError")
             );
         } finally {
             setIsSaving(false);
@@ -70,7 +72,7 @@ export default function AddDepartment({
                 }}
                 className="ml-auto px-4 py-2 hover:cursor-pointer bg-orange-500 hover:bg-orange-600 text-white rounded-lg transition-colors"
             >
-                + Ajouter une Structure
+                + {t("manageDepartments.addButton")}
             </button>
 
             {isOpen && (
@@ -83,7 +85,7 @@ export default function AddDepartment({
                     <div className="w-full max-w-md rounded-xl bg-white shadow-xl">
                         <div className="flex items-center justify-between border-b border-gray-200 px-6 py-4">
                             <h2 className="text-xl font-semibold text-gray-800">
-                                Ajouter une Structure
+                                {t("manageDepartments.title")}
                             </h2>
 
                             <button
@@ -91,7 +93,7 @@ export default function AddDepartment({
                                 onClick={handleClose}
                                 disabled={isSaving}
                                 className="text-gray-400 hover:text-gray-700 text-2xl disabled:opacity-50"
-                                aria-label="Close modal"
+                                aria-label={t("manageDepartments.close")}
                             >
                                 ×
                             </button>
@@ -103,7 +105,7 @@ export default function AddDepartment({
                                     htmlFor="departmentName"
                                     className="block text-sm font-medium text-gray-700 mb-2"
                                 >
-                                    Nom de la Structure
+                                    {t("manageDepartments.departmentName")}
                                 </label>
 
                                 <input
@@ -111,7 +113,7 @@ export default function AddDepartment({
                                     type="text"
                                     value={name}
                                     onChange={(e) => setName(e.target.value)}
-                                    placeholder="e.g. Maintenance"
+                                    placeholder={t("manageDepartments.namePlaceholder")}
                                     maxLength={100}
                                     autoFocus
                                     disabled={isSaving}
@@ -134,7 +136,7 @@ export default function AddDepartment({
                                     disabled={isSaving}
                                     className="px-4 py-2 rounded-lg border border-gray-300 text-gray-700 hover:bg-gray-50"
                                 >
-                                    Close
+                                    {t("manageDepartments.close")}
                                 </button>
 
                                 <button
@@ -142,7 +144,7 @@ export default function AddDepartment({
                                     disabled={isSaving || !name.trim()}
                                     className="px-4 py-2 rounded-lg bg-blue-600 text-white font-medium hover:bg-blue-700 disabled:bg-gray-400 disabled:cursor-not-allowed"
                                 >
-                                    {isSaving ? "Sauvgarde..." : "Ajouter"}
+                                    {isSaving ? t("manageDepartments.saving") : t("manageDepartments.add")}
                                 </button>
                             </div>
                         </form>

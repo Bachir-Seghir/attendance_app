@@ -254,6 +254,8 @@ return (
             <button
               type="button"
               onClick={() => onPeriodModeChange("CALENDAR")}
+              title={t("toolBar.calendarMode")}
+              aria-label={t("toolBar.calendarMode")}
               aria-pressed={periodMode === "CALENDAR"}
               className={`inline-flex items-center gap-2 rounded-full px-4 py-2.5 text-sm font-semibold transition-all ${
                 periodMode === "CALENDAR"
@@ -282,6 +284,8 @@ return (
             <button
               type="button"
               onClick={() => onPeriodModeChange("COMPANY")}
+              title={t("toolBar.companyMode")}
+              aria-label={t("toolBar.companyMode")}
               aria-pressed={periodMode === "COMPANY"}
               className={`inline-flex items-center gap-2 rounded-full px-4 py-2.5 text-sm font-semibold transition-all ${
                 periodMode === "COMPANY"
@@ -649,12 +653,12 @@ return (
 
             <div>
               <p className="text-sm font-semibold text-slate-800">
-                Previous attendance period
+                {t("attendanceLocks.previousTitle")}
               </p>
 
               {isLoadingPeriodLock ? (
                 <p className="text-xs text-slate-500">
-                  Loading period status...
+                  {t("attendanceLocks.loading")}
                 </p>
               ) : previousPeriod ? (
                 <>
@@ -685,14 +689,14 @@ return (
                         : "text-emerald-700"
                     }`}
                   >
-                    {previousPeriod.previousPeriodUnlocked
-                      ? "UNLOCKED — Editing allowed"
-                      : "LOCKED — Editing disabled"}
+                    {                    previousPeriod.previousPeriodUnlocked
+                      ? t("attendanceLocks.unlocked")
+                      : t("attendanceLocks.locked")}
                   </p>
                 </>
               ) : (
                 <p className="text-xs text-slate-500">
-                  Period status unavailable.
+                  {t("attendanceLocks.unavailable")}
                 </p>
               )}
             </div>
@@ -710,10 +714,10 @@ return (
               }`}
             >
               {isUpdatingPeriodLock
-                ? "Updating..."
+                ? t("attendanceLocks.updating")
                 : previousPeriod.previousPeriodUnlocked
-                  ? "Lock Previous Period"
-                  : "Unlock Previous Period"}
+                  ? t("attendanceLocks.lockPrevious")
+                  : t("attendanceLocks.unlockPrevious")}
             </button>
           )}
           
@@ -729,17 +733,16 @@ return (
         <div className="mt-3 space-y-3 rounded-xl border border-slate-200 bg-slate-50 px-4 py-3">
           <div>
             <p className="text-sm font-semibold text-slate-800">
-              First-part attendance lock
+              {t("attendanceLocks.title")}
             </p>
             <p className="text-xs text-slate-500">
-              The 21st through the end of the month locks automatically on the
-              5th of the following month.
+              {t("attendanceLocks.description")}
             </p>
           </div>
 
           {isLoadingAttendancePeriodLocks ? (
             <p className="text-xs text-slate-500">
-              Loading first-part lock status...
+              {t("attendanceLocks.loadingPartial")}
             </p>
           ) : visiblePartialPeriods.length > 0 ? (
             <div className="space-y-2">
@@ -748,12 +751,12 @@ return (
                   period.periodStartLock === "UNLOCKED";
                 const lockDescription =
                   period.periodStartLock === "LOCKED"
-                    ? "Manually locked"
+                    ? t("attendanceLocks.manuallyLocked")
                     : isManuallyUnlocked
-                      ? "Manually unlocked"
+                      ? t("attendanceLocks.manuallyUnlocked")
                       : period.partialLockActive
-                        ? "Automatically locked"
-                        : "Open until the scheduled lock date";
+                        ? t("attendanceLocks.automaticallyLocked")
+                        : t("attendanceLocks.openUntilLock");
 
                 return (
                   <div
@@ -790,10 +793,10 @@ return (
                       className="rounded-lg bg-amber-600 px-4 py-2 text-sm font-semibold text-white shadow-sm transition-colors hover:bg-amber-700 disabled:cursor-not-allowed disabled:opacity-50"
                     >
                       {isUpdatingPartialPeriodLock
-                        ? "Updating..."
+                        ? t("attendanceLocks.updating")
                         : isManuallyUnlocked
-                          ? "Restore automatic lock"
-                          : "Unlock segment"}
+                          ? t("attendanceLocks.restoreAutomatic")
+                          : t("attendanceLocks.unlockSegment")}
                     </button>
                   </div>
                 );
@@ -801,7 +804,7 @@ return (
             </div>
           ) : (
             <p className="text-xs text-slate-500">
-              No first-part lock segment in the displayed date range.
+              {t("attendanceLocks.noSegment")}
             </p>
           )}
 

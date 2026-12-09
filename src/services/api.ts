@@ -1,8 +1,135 @@
 
+import i18n from "../i18n";
+
 const API_URL =
   import.meta.env.VITE_API_URL || "http://localhost:3000/api";
 
 const TOKEN_KEY = "attendance_token";
+
+const apiErrorKeys: Record<string, string> = {
+  "Email and password are required.": "emailPasswordRequired",
+  "Invalid email or password.": "invalidCredentials",
+  "Login failed.": "loginFailed",
+  "User not found.": "userNotFound",
+  "Unable to retrieve user.": "retrieveUserFailed",
+  "Failed to retrieve users.": "retrieveUsersFailed",
+  "Name, valid email, and password (at least 8 characters) are required.": "createUserInvalid",
+  "Invalid user role.": "invalidRole",
+  "An attendance officer must be assigned to a department.": "officerDepartmentRequired",
+  "Selected department does not exist.": "departmentMissing",
+  "An account with this email already exists.": "emailExists",
+  "Failed to create user.": "createUserFailed",
+  "Invalid user ID.": "invalidUserId",
+  "Name must contain between 1 and 100 characters.": "userNameLength",
+  "A valid email is required.": "validEmailRequired",
+  "This email is already used by another account.": "emailAlreadyUsed",
+  "The Super Admin role cannot be removed from this account.": "cannotRemoveSuperAdmin",
+  "Failed to update user.": "updateUserFailed",
+  "Valid user ID and isActive status are required.": "invalidUserStatus",
+  "You cannot deactivate your own account.": "cannotDeactivateSelf",
+  "Failed to change user status.": "changeUserStatusFailed",
+  "Valid user ID and password (at least 8 characters) are required.": "invalidPasswordReset",
+  "Failed to reset user password.": "resetPasswordFailed",
+  "Department name is required": "departmentNameRequired",
+  "Department name is required.": "departmentNameRequired",
+  "Failed to retrieve departments": "retrieveDepartmentsFailed",
+  "Failed to create department": "createDepartmentFailed",
+  "Invalid department ID.": "invalidDepartmentId",
+  "Department name must contain between 1 and 100 characters.": "departmentNameLength",
+  "Department not found.": "departmentNotFound",
+  "Department not found": "departmentNotFound",
+  "A department with this name already exists.": "duplicateDepartment",
+  "Failed to update department.": "updateDepartmentFailed",
+  "This department cannot be deleted because employees or users are assigned to it.": "departmentInUse",
+  "Failed to delete department.": "deleteDepartmentFailed",
+  "Employee name is required": "employeeNameRequired",
+  "A valid department ID is required": "validDepartmentRequired",
+  "A valid department ID is required.": "validDepartmentRequired",
+  "Failed to create employee": "createEmployeeFailed",
+  "Your account has no assigned department.": "noAssignedDepartment",
+  "You cannot modify attendance.": "attendancePermission",
+  "Cannot modify attendance for an inactive employee.": "inactiveEmployeeAttendance",
+  "Invalid attendance interval.": "invalidAttendance",
+  "Attendance intervals cannot overlap": "overlapExisting",
+  "Failed to retrieve employees": "retrieveEmployeesFailed",
+  "Invalid employee ID": "invalidEmployeeId",
+  "Invalid employee ID.": "invalidEmployeeId",
+  "Employee not found": "employeeNotFound",
+  "Employee name must be between 1 and 100 characters": "employeeNameLength",
+  "No changes provided": "noChanges",
+  "Failed to update employee": "updateEmployeeFailed",
+  "Employee is already inactive": "employeeInactive",
+  "Failed to deactivate employee": "deactivateEmployeeFailed",
+  "Employee is already active": "employeeActive",
+  "Failed to reactivate employee": "reactivateEmployeeFailed",
+  "A valid employee ID is required": "validEmployeeRequired",
+  "A valid date is required (YYYY-MM-DD)": "validDateRequired",
+  "A valid date is required (YYYY-MM-DD).": "validDateRequired",
+  "Invalid attendance value.": "invalidAttendance",
+  "Attendance value is required": "attendanceValueRequired",
+  "Failed to save attendance": "saveAttendanceFailed",
+  "Failed to retrieve attendance": "retrieveAttendanceFailed",
+  "Valid employee ID and date are required": "validEmployeeDateRequired",
+  "Invalid attendance date.": "invalidAttendanceDate",
+  "Failed to delete attendance": "deleteAttendanceFailed",
+  "Changes must be an array": "changesArrayRequired",
+  "A non-empty changes array is required.": "nonEmptyChanges",
+  "Invalid attendance data.": "invalidAttendance",
+  "Invalid employee, date, or intervals.": "invalidEmployeeDateIntervals",
+  "Invalid interval. Times must be between 00:00 and 24:00.": "invalidIntervalTime",
+  "This interval overlaps with existing attendance.": "overlapExisting",
+  "Failed to save attendance intervals.": "saveIntervalsFailed",
+  "Invalid interval group ID.": "invalidIntervalGroupId",
+  "Invalid attendance interval group.": "invalidIntervalGroup",
+  "Attendance interval not found.": "intervalNotFound",
+  "Failed to save attendance interval.": "saveIntervalFailed",
+  "Failed to update attendance interval.": "updateIntervalFailed",
+  "A concurrent attendance update occurred. Please retry.": "concurrentAttendance",
+  "Failed to delete attendance interval.": "deleteIntervalFailed",
+  "Valid startDate and endDate are required (YYYY-MM-DD).": "invalidDateRange",
+  "startDate must be before or equal to endDate.": "startAfterEnd",
+  "Failed to fetch attendance period.": "periodNotFound",
+  "The unlocked field must be a boolean.": "invalidUnlocked",
+  "Failed to update attendance period.": "updatePeriodFailed",
+  "The attendance period range cannot exceed 63 days.": "rangeTooLong",
+  "Failed to fetch attendance period locks.": "retrieveLocksFailed",
+  "A valid company-period startDate (the 21st) is required.": "invalidCompanyPeriodStart",
+  "periodStartLock must be AUTO, LOCKED, or UNLOCKED.": "invalidPeriodLockMode",
+  "Failed to update partial attendance period lock.": "updatePartialLockFailed",
+  "Authentication required.": "authenticationRequired",
+  "Authentication configuration error.": "authConfiguration",
+  "Invalid authentication token.": "invalidToken",
+  "Invalid or expired authentication token.": "expiredToken",
+  "Authentication failed.": "authFailed",
+  "You don't have permission to perform this action.": "permissionDenied",
+  "This part of the attendance period is locked. Contact your manager if it needs to be reopened.": "lockedPartial",
+  "This attendance period is locked. Contact your manager if it needs to be reopened.": "lockedWhole",
+  "Future attendance cannot be saved. You can only save attendance for today or past dates.": "futureAttendance",
+  "No attendance changes provided": "noAttendanceChanges",
+};
+
+function translateApiError(message: string): string {
+  if (message.startsWith("Duplicate attendance day:")) {
+    return i18n.t("apiErrors.duplicateAttendanceDay", {
+      date: message.split(":").slice(1).join(":").trim(),
+    });
+  }
+
+  const overlap = /^Overlapping intervals for employee (.+) on (.+)\.$/.exec(message);
+  if (overlap) {
+    return i18n.t("apiErrors.overlappingIntervals", {
+      employeeId: overlap[1],
+      date: overlap[2],
+    });
+  }
+
+  if (message.startsWith("Invalid attendance value:")) {
+    return i18n.t("apiErrors.invalidAttendance");
+  }
+
+  const key = apiErrorKeys[message];
+  return key ? i18n.t(`apiErrors.${key}`) : i18n.t("apiErrors.requestFailed");
+}
 
 // ============================================================
 // AUTH TOKEN
@@ -51,16 +178,18 @@ export async function apiRequest<T>(
         window.dispatchEvent(new Event("auth:unauthorized"));
       }
 
-      throw new Error(
-        errorData?.message || `API Error: ${response.status}`
-      );
+      const message =
+        typeof errorData?.message === "string"
+          ? errorData.message
+          : `API Error: ${response.status}`;
+      throw new Error(translateApiError(message));
     }
 
     return response.json() as Promise<T>;
   } catch (error) {
     if (error instanceof TypeError) {
       throw new Error(
-        "Unable to connect to the server. Please check your connection and try again.",
+        i18n.t("apiErrors.network"),
         { cause: error }
       );
     }

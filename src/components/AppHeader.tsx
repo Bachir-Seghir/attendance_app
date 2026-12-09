@@ -39,7 +39,7 @@ function AppHeader({ user, onLogout }: AppHeaderProps) {
           <div className="flex flex-col items-end">
             <span className="font-semibold">{user.name}</span>
             <span className="text-xs text-emerald-100">
-              {t(`roles.${user.role}`)}
+              {t(`common.roles.${user.role}`)}
             </span>
           </div>
 

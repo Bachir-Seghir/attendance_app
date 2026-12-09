@@ -1,6 +1,7 @@
 
 
 import { useMemo, useState } from "react";
+import { useTranslation } from "react-i18next";
 
 import type {
   Employee,
@@ -362,6 +363,8 @@ function AttendanceTable({
 onSaveCode,
 
 }: AttendanceTableProps) {
+  const { t, i18n } = useTranslation();
+  const locale = i18n.language.startsWith("fr") ? "fr-FR" : "en-US";
 
   const dates = useMemo(
 
@@ -441,7 +444,7 @@ const [codeValues, setCodeValues] = useState<Record<string, string>>({});
         addError(
           record.employeeId,
           date,
-          "Attendance cannot be entered for a future date."
+          t("attendanceTable.futureDateError")
         );
       }
     }
@@ -493,7 +496,7 @@ const [codeValues, setCodeValues] = useState<Record<string, string>>({});
             const date = new Date(day * 86_400_000)
               .toISOString()
               .slice(0, 10);
-            addError(employeeId, date, "Attendance intervals overlap.");
+            addError(employeeId, date, t("attendanceTable.overlapError"));
           }
         }
       }
@@ -505,6 +508,7 @@ const [codeValues, setCodeValues] = useState<Record<string, string>>({});
     dates,
     filteredEmployees,
     logicalIntervals,
+    t,
     todayDateKey,
   ]);
 
@@ -730,7 +734,7 @@ publicHolidayDates,
 
     if (start === null || end === null) {
 
-      window.alert("Invalid time. Use HH:MM.");
+      window.alert(t("attendanceTable.invalidTime"));
 
       return;
 
@@ -808,7 +812,7 @@ const handleCellEntry = (
     ];
 
     if (!validCodes.includes(value)) {
-      window.alert("Invalid entry. Use 1–8 or a valid attendance code.");
+      window.alert(t("attendanceTable.invalidEntry"));
       return;
     }
 
@@ -840,9 +844,7 @@ const handleCellEntry = (
 
 
   if (isLoadingEmployees || isLoadingAttendance) {
-
-    return <p className="p-6">Loading attendance...</p>;
-
+    return <p className="p-6">{t("attendanceTable.loadingAttendance")}</p>;
   }
 
 
@@ -873,7 +875,7 @@ const handleCellEntry = (
 
           <h2 className="text-lg font-bold tracking-tight text-white">
 
-            Monthly Attendance
+            {t("attendanceTable.title")}
 
           </h2>
 
@@ -906,7 +908,7 @@ const handleCellEntry = (
 
           >
 
-            {isSaving ? "Saving..." : "Save attendance"}
+            {isSaving ? t("attendanceTable.saving") : t("attendanceTable.save")}
 
           </button>
 
@@ -928,7 +930,7 @@ const handleCellEntry = (
 
       {attendancePeriodLocksError && !canBypassAttendanceLocks && (
         <p className="text-end font-semibold bg-red-50 px-6 py-3 text-sm text-red-700">
-          Could not verify attendance period locks. Editing is disabled.
+          {t("attendanceTable.couldNotVerifyLocks")}
           {" "}{attendancePeriodLocksError}
         </p>
       )}
@@ -945,24 +947,24 @@ const handleCellEntry = (
               rowSpan={2}
               className="sticky left-0 z-30 min-w-52 border-r border-white/15 px-4 py-4 text-left font-semibold bg-[#084b54]"
             >
-              Employee
+              {t("attendanceTable.employee")}
             </th>
             <th colSpan={1} className="min-w-16 border-r border-white/15 px-3 py-3 text-center font-bold">
-              HN
+              {t("attendanceTable.normalHours")}
             </th>
             <th colSpan={2} className="min-w-32 border-r border-white/15 px-3 py-3 text-center font-bold">
-              HS
+              {t("attendanceTable.overtimeHours")}
             </th>
             <th rowSpan={2} className="min-w-20 border-r border-white/15 px-3 py-3 text-center font-bold">
-              All
+              {t("attendanceTable.totalHours")}
             </th>
             <th rowSpan={2} className="min-w-16 border-r border-white/15 px-3 py-3 text-center font-bold">
-              CR
+              {t("attendanceTable.crBalance")}
             </th>
             {dates.map((date) => {
               const weekday = new Date(
                 `${date}T00:00:00.000Z`
-              ).toLocaleDateString("fr-FR", {
+              ).toLocaleDateString(locale, {
                 weekday: "short",
                 timeZone: "UTC",
               });
@@ -1128,8 +1130,8 @@ const defaultCode =
 													cellValidationErrors
 														? Array.from(cellValidationErrors).join(" ")
 														: isDateLocked
-															? "This attendance date is locked."
-														: undefined
+															? t("attendanceTable.lockedDate")
+															: undefined
 												}
 												className={`border-b border-l border-slate-100 p-1 text-center align-top ${
 													cellValidationErrors
@@ -1163,12 +1165,12 @@ const defaultCode =
         </button>
 
         <span className="text-[10px] font-medium text-slate-400">
-          {intervals.length} Period(s)
+          {t("attendanceTable.periodCount", { count: intervals.length })}
         </span>
 
         {canEditThisCell && (
           <button
-            title="Ajouter Heures Sup."
+            title={t("attendanceTable.addOvertime")}
             type="button"
             onClick={() => openNewInterval(employee.id, date)}
             className="absolute top-0 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-emerald-500 text-base text-white shadow-sm hover:bg-orange-500"
@@ -1199,10 +1201,10 @@ const defaultCode =
     ) : canEditThisCell ? (
       <div className="relative h-12 w-12">
         <input
-          title="Enter 1–8 hours or an attendance code"
+          title={t("attendanceTable.timeEntryHint")}
           type="text"
           value={codeValues[key] ?? ""}
-          placeholder="h"
+          placeholder={t("attendanceTable.hourShort")}
           maxLength={2}
           className="h-12 w-12 rounded-lg border border-slate-200 bg-white text-center text-sm font-semibold uppercase text-slate-700 outline-none transition focus:border-emerald-400 focus:ring-2 focus:ring-blue-100"
           onChange={(event) =>
@@ -1224,7 +1226,7 @@ const defaultCode =
         />
 
         <button
-          title="Ajouter Heures Sup."
+          title={t("attendanceTable.addOvertime")}
           type="button"
           onClick={() => openNewInterval(employee.id, date)}
           className="absolute -bottom-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-emerald-500 text-base text-white shadow-sm hover:bg-orange-500"
@@ -1247,14 +1249,14 @@ const defaultCode =
   <div
     role="dialog"
     aria-modal="true"
-    aria-label="Edit attendance"
+    aria-label={t("attendanceTable.editAttendance")}
     onClick={(event) => event.stopPropagation()}
     className="max-h-[85vh] w-full max-w-md space-y-3 overflow-y-auto rounded-2xl border border-slate-200 bg-white p-5 text-slate-800 shadow-2xl"
   >
 														<div className="flex items-center justify-between border-b border-slate-200 pb-3">
   <div>
     <h3 className="text-lg font-bold text-slate-800">
-      Edit attendance
+      {t("attendanceTable.editAttendance")}
     </h3>
     <p className="text-sm text-slate-500">
       {employee.name} — {date}
@@ -1301,7 +1303,7 @@ const defaultCode =
 																					openEditInterval(interval)
 																				}
 																			>
-																				Edit
+																				{t("common.edit")}
 																			</button>
 
 																			<button
@@ -1311,7 +1313,7 @@ const defaultCode =
 																					onDeleteInterval(interval.groupId)
 																				}
 																			>
-																				Delete
+																				{t("common.delete")}
 																			</button>
 																		</span>
 																	)}
@@ -1329,12 +1331,12 @@ const defaultCode =
 {canEditThisCell && (
   <div className="space-y-2 border-t border-slate-200 pt-2">
     <label className="block text-xs font-semibold text-slate-700">
-      Attendance code
+      {t("attendanceTable.attendanceCode")}
     </label>
 
     <div
       role="radiogroup"
-      aria-label="Attendance code"
+      aria-label={t("attendanceTable.attendanceCode")}
       className="grid grid-cols-4 gap-2"
     >
       {["R", "F", "CA", "CR", "CF", "FO", "AA", "AI"].map((code) => {
@@ -1383,7 +1385,7 @@ const defaultCode =
     }}
     className="flex-1 rounded-lg border border-red-300 bg-white py-2 text-sm font-semibold text-red-600 transition hover:bg-red-50"
   >
-    Clear code
+    {t("attendanceTable.clearCode")}
   </button>
 
   <button
@@ -1391,7 +1393,7 @@ const defaultCode =
     onClick={() => handleCellEntry(employee.id, date)}
     className="flex-1 rounded-lg bg-emerald-600 py-2 text-sm font-semibold text-white hover:bg-emerald-700"
   >
-    Save code
+    {t("attendanceTable.saveCode")}
   </button>
 </div>
   </div>
@@ -1400,7 +1402,7 @@ const defaultCode =
 															<>
 																<div className="flex gap-2">
 																	<label className="flex-1 text-xs font-semibold text-green-500">
-																		Start
+																		{t("attendanceTable.start")}
 																		<input
 																			type="time"
 																			value={startTime}
@@ -1412,7 +1414,7 @@ const defaultCode =
 																	</label>
 
 																	<label className="flex-1 text-xs font-semibold text-red-500">
-																		End
+																		{t("attendanceTable.end")}
 																		<input
 																			type="time"
 																			value={endTime}
@@ -1441,7 +1443,9 @@ const defaultCode =
 																		}
 																		className="flex-1 rounded-lg bg-blue-600 py-2 text-sm font-semibold text-white transition hover:bg-blue-700"
 																	>
-																		{editingGroupId ? "Update" : "Add interval"}
+																		{editingGroupId
+																			? t("attendanceTable.update")
+																			: t("attendanceTable.addInterval")}
 																	</button>
 
 																	<button
@@ -1453,7 +1457,7 @@ const defaultCode =
 																		}}
 																		className="rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-600 transition hover:bg-slate-50"
 																	>
-																		Cancel
+																		{t("attendanceTable.cancel")}
 																	</button>
 																</div>
 															</>
