@@ -211,6 +211,7 @@ attendanceTable: {
 attendanceLocks: {
   loadError: "Échec du chargement de l'état des verrouillages.",
   previousTitle: "Période de pointage précédente",
+  previousDescription: "État de verrouillage de la période de pointage précédente.",
   loading: "Chargement de l'état de la période...",
   unavailable: "État de la période indisponible.",
   unlocked: "DÉVERROUILLÉE — Modification autorisée",
@@ -599,6 +600,7 @@ attendanceTable: {
 attendanceLocks: {
   loadError: "Failed to load attendance lock status.",
   previousTitle: "Previous attendance period",
+  previousDescription: "Lock status for the previous attendance period.",
   loading: "Loading period status...",
   unavailable: "Period status unavailable.",
   unlocked: "UNLOCKED — Editing allowed",
