@@ -1,6 +1,6 @@
 
 
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import type {
@@ -389,6 +389,10 @@ onSaveCode,
   const [activeCell, setActiveCell] = useState<string | null>(null);
 const [editingGroupId, setEditingGroupId] = useState<string | null>(null);
 const [codeValues, setCodeValues] = useState<Record<string, string>>({});
+  const [focusedCell, setFocusedCell] = useState<string | null>(null);
+  const [tableZoom, setTableZoom] = useState(1);
+  const tableViewportRef = useRef<HTMLDivElement>(null);
+  const tableRef = useRef<HTMLTableElement>(null);
 
 
 
@@ -413,6 +417,20 @@ const [codeValues, setCodeValues] = useState<Record<string, string>>({});
   const getCellKey = (employeeId: number, date: string) =>
 
     `${employeeId}-${date}`;
+
+  const fitTableToWidth = () => {
+    const viewportWidth = tableViewportRef.current?.clientWidth;
+    const renderedTableWidth = tableRef.current?.getBoundingClientRect().width;
+
+    if (!viewportWidth || !renderedTableWidth) return;
+
+    setTableZoom((currentZoom) =>
+      Math.max(
+        0.35,
+        Math.min(1.5, currentZoom * (viewportWidth / renderedTableWidth)),
+      ),
+    );
+  };
 
   const todayDateKey = getAlgeriaDateKey();
 
@@ -889,30 +907,63 @@ const handleCellEntry = (
 
 
 
-        {canEditAttendance && (
-
-          <button
-
-            type="button"
-
-            onClick={onSaveAttendance}
-
-            disabled={
-              !hasUnsavedChanges ||
-              isSaving ||
-              hasValidationErrors ||
-              !periodLockStatusReady
-            }
-
-            className="rounded-lg bg-orange-500 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-900 disabled:cursor-not-allowed disabled:opacity-90"
-
-          >
-
-            {isSaving ? t("attendanceTable.saving") : t("attendanceTable.save")}
-
-          </button>
-
-        )}
+        <div className="flex items-center gap-3">
+          <div className="flex items-center gap-1 rounded-lg border border-white/20 bg-white/10 p-1">
+            <button
+              type="button"
+              aria-label={t("attendanceTable.zoomOut")}
+              title={t("attendanceTable.zoomOut")}
+              onClick={() =>
+                setTableZoom((current) =>
+                  Math.max(0.35, Math.round((current - 0.1) * 10) / 10),
+                )
+              }
+              disabled={tableZoom <= 0.35}
+              className="h-8 w-8 rounded-md text-lg font-bold text-white hover:bg-white/15 disabled:opacity-40"
+            >
+              −
+            </button>
+            <span className="min-w-12 text-center text-xs font-semibold text-white">
+              {Math.round(tableZoom * 100)}%
+            </span>
+            <button
+              type="button"
+              aria-label={t("attendanceTable.zoomIn")}
+              title={t("attendanceTable.zoomIn")}
+              onClick={() =>
+                setTableZoom((current) =>
+                  Math.min(1.5, Math.round((current + 0.1) * 10) / 10),
+                )
+              }
+              disabled={tableZoom >= 1.5}
+              className="h-8 w-8 rounded-md text-lg font-bold text-white hover:bg-white/15 disabled:opacity-40"
+            >
+              +
+            </button>
+            <button
+              type="button"
+              onClick={fitTableToWidth}
+              className="rounded-md px-2 py-1.5 text-xs font-semibold text-white hover:bg-white/15"
+            >
+              {t("attendanceTable.fitTable")}
+            </button>
+          </div>
+          {canEditAttendance && (
+            <button
+              type="button"
+              onClick={onSaveAttendance}
+              disabled={
+                !hasUnsavedChanges ||
+                isSaving ||
+                hasValidationErrors ||
+                !periodLockStatusReady
+              }
+              className="rounded-lg bg-orange-500 px-5 py-2.5 text-sm font-semibold text-white shadow-sm transition hover:bg-emerald-900 disabled:cursor-not-allowed disabled:opacity-90"
+            >
+              {isSaving ? t("attendanceTable.saving") : t("attendanceTable.save")}
+            </button>
+          )}
+        </div>
 
       </div>
 
@@ -935,9 +986,13 @@ const handleCellEntry = (
         </p>
       )}
 
-      <div className="overflow-x-auto">
+      <div ref={tableViewportRef} className="overflow-x-auto">
 
-        <table className="w-full min-w-max border-separate border-spacing-0 text-sm">
+        <table
+          ref={tableRef}
+          style={{ zoom: tableZoom }}
+          className="w-full min-w-max border-separate border-spacing-0 text-sm"
+        >
 
           <thead>
 
@@ -1007,7 +1062,7 @@ const handleCellEntry = (
 
           <tbody>
 
-            {filteredEmployees.map((employee) => {
+            {filteredEmployees.map((employee, employeeIndex) => {
 
               const totals = getEmployeeTotals(employee.id);
 
@@ -1064,7 +1119,7 @@ const handleCellEntry = (
 
 
 
-                  {dates.map((date) => {
+                  {dates.map((date, dateIndex) => {
 
                     const key = getCellKey(employee.id, date);
                     const cellValidationErrors = validationErrors.get(key);
@@ -1126,6 +1181,15 @@ const defaultCode =
                     return (
 											<td
 												key={date}
+                        data-attendance-cell={key}
+                        data-attendance-row={employeeIndex}
+                        data-attendance-column={dateIndex}
+                        tabIndex={
+                          focusedCell === key ||
+                          (!focusedCell && employeeIndex === 0 && dateIndex === 0)
+                            ? 0
+                            : -1
+                        }
 												title={
 													cellValidationErrors
 														? Array.from(cellValidationErrors).join(" ")
@@ -1142,6 +1206,84 @@ const defaultCode =
 															? "bg-orange-100"
 															: "bg-white"
 												}`}
+                        onFocusCapture={() => setFocusedCell(key)}
+                        onKeyDown={(event) => {
+                          if (
+                            (event.target as HTMLElement).closest('[role="dialog"]')
+                          ) {
+                            return;
+                          }
+
+                          const rowDelta =
+                            event.key === "ArrowUp"
+                              ? -1
+                              : event.key === "ArrowDown"
+                                ? 1
+                                : 0;
+                          const columnDelta =
+                            event.key === "ArrowLeft"
+                              ? -1
+                              : event.key === "ArrowRight"
+                                ? 1
+                                : 0;
+
+                          if (rowDelta !== 0 || columnDelta !== 0) {
+                            const nextRow = employeeIndex + rowDelta;
+                            const nextColumn = dateIndex + columnDelta;
+                            const nextCell = tableRef.current?.querySelector<HTMLElement>(
+                              `[data-attendance-row="${nextRow}"][data-attendance-column="${nextColumn}"]`,
+                            );
+
+                            if (nextCell) {
+                              event.preventDefault();
+                              nextCell.focus();
+                            }
+                            return;
+                          }
+
+                          if (
+                            event.key !== "Backspace" ||
+                            !canEditThisCell ||
+                            isSaving
+                          ) {
+                            return;
+                          }
+
+                          const hasSavedCode = Boolean(record?.value.trim());
+                          const hasDraftCode = Boolean(codeValues[key]?.trim());
+                          const recordGroupIds = new Set(
+                            (record?.intervals ?? []).map(
+                              (interval) => interval.groupId,
+                            ),
+                          );
+                          const intervalGroupIds = new Set(
+                            intervals.map((interval) => interval.groupId),
+                          );
+
+                          if (
+                            !hasSavedCode &&
+                            !hasDraftCode &&
+                            intervalGroupIds.size === 0
+                          ) {
+                            return;
+                          }
+
+                          event.preventDefault();
+                          setCodeValues((previous) => ({
+                            ...previous,
+                            [key]: "",
+                          }));
+
+                          if (hasSavedCode) {
+                            onSaveCode(employee.id, date, "");
+                          }
+
+                          for (const groupId of intervalGroupIds) {
+                            if (!hasSavedCode || !recordGroupIds.has(groupId)) {
+                              onDeleteInterval(groupId);
+                            }
+                          }
+                        }}
 												onBlur={(event) => {
 													if (
 														!event.currentTarget.contains(event.relatedTarget)
