@@ -612,12 +612,12 @@ return (
         <div className="mt-4 grid grid-cols-1 gap-4 lg:grid-cols-2">
           <article className="flex items-center justify-between gap-3 rounded-2xl border border-blue-100 bg-gradient-to-br from-white to-blue-50 px-4 py-2 shadow-sm transition-shadow hover:shadow-md">
             <div className="flex min-w-0 flex-1 flex-col justify-center">
-              <div className="flex items-center gap-2.5">
-                <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-blue-100 text-blue-700">
+              <div className="flex items-start gap-2.5">
+                <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-blue-100 text-blue-700">
                 <svg
                   xmlns="http://www.w3.org/2000/svg"
-                  width="20"
-                  height="20"
+                  width="24"
+                  height="24"
                   viewBox="0 0 24 24"
                   fill="none"
                   stroke="currentColor"
@@ -633,11 +633,8 @@ return (
                 <div className="min-w-0">
                   <h3 className="text-sm font-semibold text-slate-900">
                     {t("attendanceLocks.previousTitle")}
-                  </h3>
-                </div>
-              </div>
-
-              <div className="mt-3 flex flex-wrap items-center gap-x-2 gap-y-1">
+                </h3>
+                <div className="mt-3 flex flex-col flex-wrap gap-x-2 gap-y-1">
               {isLoadingPeriodLock ? (
                 <p className="text-xs text-slate-500">
                   {t("attendanceLocks.loading")}
@@ -645,7 +642,7 @@ return (
               ) : previousPeriod ? (
                 <>
                   <p
-                    className={`rounded-full px-2.5 py-1 text-xs font-semibold ${
+                    className={`rounded-full py-1 text-xs font-semibold ${
                       previousPeriod.previousPeriodUnlocked
                         ? "bg-amber-50 text-amber-700"
                         : "bg-emerald-50 text-emerald-700"
@@ -655,7 +652,7 @@ return (
                       ? t("attendanceLocks.unlocked")
                       : t("attendanceLocks.locked")}
                   </p>
-                  <p className="text-xs font-medium text-slate-700">
+                  <p className="text-[13px] font-semibold text-slate-700">
                     <svg
                       xmlns="http://www.w3.org/2000/svg"
                       className="mr-1 inline-block h-3.5 w-3.5 align-text-bottom text-slate-500"
@@ -695,6 +692,10 @@ return (
                 </p>
               )}
               </div>
+                </div>
+              </div>
+
+              
 
             {periodLockError && (
               <p role="alert" className="mt-1 line-clamp-1 text-xs text-red-600">
@@ -762,9 +763,6 @@ return (
                   <h3 className="text-sm font-semibold text-slate-900">
                     {t("attendanceLocks.title")}
                   </h3>
-                  <p className="text-[11px] leading-tight text-slate-600">
-                    {t("attendanceLocks.description")}
-                  </p>
                 </div>
               </div>
 

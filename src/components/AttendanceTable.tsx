@@ -945,20 +945,20 @@ const handleCellEntry = (
           <tr className="bg-gradient-to-r from-[#084b54] to-[#084b54] text-white">
             <th
               rowSpan={2}
-              className="sticky left-0 z-30 min-w-52 border-r border-white/15 px-4 py-4 text-left font-semibold bg-[#084b54]"
+              className="sticky left-0 z-30 min-w-52 border-r border-white/15 px-4 py-4 text-left font-semibold bg-gradient-to-r from-[#0d9b8d] to-[#17827d]"
             >
               {t("attendanceTable.employee")}
             </th>
-            <th colSpan={1} className="min-w-16 border-r border-white/15 px-3 py-3 text-center font-bold">
+            <th colSpan={1} className="min-w-16 border-r border-white/15 px-3 py-3 text-center font-bold bg-gradient-to-r from-[#0d9b8d] to-[#17827d]">
               {t("attendanceTable.normalHours")}
             </th>
-            <th colSpan={2} className="min-w-32 border-r border-white/15 px-3 py-3 text-center font-bold">
+            <th colSpan={2} className="min-w-32 border-r border-white/15 px-3 py-3 text-center font-bold bg-gradient-to-r from-[#0d9b8d] to-[#17827d]">
               {t("attendanceTable.overtimeHours")}
             </th>
-            <th rowSpan={2} className="min-w-20 border-r border-white/15 px-3 py-3 text-center font-bold">
+            <th rowSpan={2} className="min-w-20 border-r border-white/15 px-3 py-3 text-center font-bold bg-gradient-to-r from-[#0d9b8d] to-[#17827d]">
               {t("attendanceTable.totalHours")}
             </th>
-            <th rowSpan={2} className="min-w-16 border-r border-white/15 px-3 py-3 text-center font-bold">
+            <th rowSpan={2} className="min-w-16 border-r border-white/15 px-3 py-3 text-center font-bold bg-gradient-to-r from-[#0d9b8d] to-[#17827d]">
               {t("attendanceTable.crBalance")}
             </th>
             {dates.map((date) => {
