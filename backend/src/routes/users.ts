@@ -1,7 +1,7 @@
 
 import { Router } from "express";
 import bcrypt from "bcryptjs";
-import { Role } from "@prisma/client";
+import { Role } from "../generated/prisma/client.js";
 import prisma from "../lib/prisma.js";
 import {
     authenticateToken,

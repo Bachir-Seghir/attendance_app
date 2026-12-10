@@ -5,7 +5,11 @@ import cors from "cors";
 import dotenv from "dotenv";
 import prisma from "./lib/prisma.js";
 import authRoutes from "./routes/auth.js";
-import { PeriodStartLock, Prisma, Role } from "@prisma/client";
+import {
+  PeriodStartLock,
+  Prisma,
+  Role,
+} from "./generated/prisma/client.js";
 import express, {
     type Request as ExpressRequest,
     type Response as ExpressResponse,

@@ -1,4 +1,4 @@
-import type { PublicHolidayType } from "@prisma/client";
+import type { PublicHolidayType } from "../generated/prisma/client.js";
 
 export interface PublicHolidayCandidate {
   date: string;

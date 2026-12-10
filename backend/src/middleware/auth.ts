@@ -1,7 +1,7 @@
 
 import { Request, Response, NextFunction } from "express";
 import jwt from "jsonwebtoken";
-import { Role } from "@prisma/client";
+import { Role } from "../generated/prisma/client.js";
 import prisma from "../lib/prisma.js";
 
 export interface AuthenticatedRequest extends Request {

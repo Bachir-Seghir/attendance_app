@@ -1,4 +1,8 @@
-import { Prisma, PublicHolidayType, Role } from "@prisma/client";
+import {
+  Prisma,
+  PublicHolidayType,
+  Role,
+} from "../generated/prisma/client.js";
 import express from "express";
 import prisma from "../lib/prisma.js";
 import {

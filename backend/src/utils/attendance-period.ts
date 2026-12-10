@@ -1,5 +1,5 @@
 
-import { PeriodStartLock } from "@prisma/client";
+import { PeriodStartLock } from "../generated/prisma/client.js";
 
 export interface AttendancePeriodDates {
   startDate: Date;
