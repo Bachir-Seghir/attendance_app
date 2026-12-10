@@ -15,6 +15,7 @@ import {
 	getAttendancePeriodLocks,
 	setAttendancePeriodStartLock,
 	saveAttendanceBatch,
+	getPublicHolidaysForRange,
 	type AttendancePeriodLock,
 	type AttendancePeriodLockStatus,
 	type PeriodStartLockMode,
@@ -22,6 +23,7 @@ import {
 	type Employee,
 	type AuthUser,
 	type Department,
+	type PublicHoliday,
 } from "./services/api";
 import { useAuth } from "./context/useAuth";
 import LoginPage from "./components/LoginPage";
@@ -30,6 +32,7 @@ import AddDepartment from "./components/AddDepartment";
 import ManageDepartments from "./components/ManageDepartments";
 import ManageEmployees from "./components/ManageEmployees";
 import ManageUsers from "./components/ManageUsers";
+import ManagePublicHolidays from "./components/ManagePublicHolidays";
 import excelIcon from "./assets/excel.svg";
 import { exportAttendanceExcel } from "./utils/exportAttendanceExcel";
 import {
@@ -37,6 +40,10 @@ import {
 	getDefaultAttendanceSelection,
 	type AttendancePeriodMode,
 } from "./utils/attendancePeriod";
+import {
+	getAlgeriaDateKey,
+	isAttendanceDateLocked,
+} from "./utils/attendancePeriodLock";
 
 type PendingIntervalOperation =
 	| {
@@ -110,6 +117,11 @@ function AttendanceApp({
 	const [isLoadingAttendance, setIsLoadingAttendance] = useState(false);
 	const [attendanceError, setAttendanceError] = useState("");
   const attendancePeriod = getAttendancePeriod(periodMode, year, month);
+	const [publicHolidays, setPublicHolidays] = useState<PublicHoliday[]>([]);
+	const [publicHolidaysError, setPublicHolidaysError] = useState("");
+	const [publicHolidaysRangeKey, setPublicHolidaysRangeKey] = useState("");
+	const publicHolidaysPeriodKey =
+		`${attendancePeriod.startDate}:${attendancePeriod.endDate}`;
   
 	const loadDepartments = async () => {
 		const data = await getDepartments();
@@ -134,12 +146,127 @@ function AttendanceApp({
 	const [isUpdatingPartialPeriodLock, setIsUpdatingPartialPeriodLock] =
 		useState(false);
 	const [partialPeriodLockError, setPartialPeriodLockError] = useState("");
-  const publicHolidayDates = new Set<string>();
-  
-  const hasPendingChanges =
-  Object.keys(pendingOperations).length > 0 ||
-    Object.keys(pendingCodes).length > 0;
-  
+	const publicHolidayDates = new Set(
+		publicHolidaysRangeKey === publicHolidaysPeriodKey
+			? publicHolidays.map((holiday) => holiday.date.slice(0, 10))
+			: [],
+	);
+
+	const hasPendingChanges =
+		Object.keys(pendingOperations).length > 0 ||
+		Object.keys(pendingCodes).length > 0;
+
+	const todayDateKey = getAlgeriaDateKey();
+	const periodHolidayDates: string[] = [];
+	for (
+		let cursor = new Date(`${attendancePeriod.startDate}T00:00:00.000Z`);
+		cursor <= new Date(`${attendancePeriod.endDate}T00:00:00.000Z`);
+		cursor.setUTCDate(cursor.getUTCDate() + 1)
+	) {
+		const date = cursor.toISOString().slice(0, 10);
+		const hasPeriodLockStatus = attendancePeriodLocks.some(
+			(period) => date >= period.startDate && date <= period.endDate,
+		);
+		const canFillLockedDate =
+			user.role === "SUPER_ADMIN" ||
+			(hasPeriodLockStatus &&
+				!isAttendanceDateLocked(date, attendancePeriodLocks));
+		if (
+			date <= todayDateKey &&
+			publicHolidayDates.has(date) &&
+			canFillLockedDate
+		) {
+			periodHolidayDates.push(date);
+		}
+	}
+
+	const selectedEmployees =
+		department === "all"
+			? employees
+			: employees.filter((employee) => employee.department.name === department);
+	const attendanceByCell = new Map(
+		attendance.map((record) => [
+			`${record.employeeId}-${record.date.slice(0, 10)}`,
+			record,
+		]),
+	);
+
+	const hasPendingHolidayFills =
+		canEditAttendance &&
+		periodHolidayDates.some((date) =>
+			selectedEmployees.some((employee) => {
+				const key = `${employee.id}-${date}`;
+				const pendingCode = pendingCodes[key];
+				if (pendingCode?.value.trim()) return false;
+
+				const record = attendanceByCell.get(key);
+				if (
+					record &&
+					!pendingCode &&
+					(record.value.trim() !== "" || record.intervals.length > 0)
+				) {
+					return false;
+				}
+
+				return true;
+			}),
+		);
+
+	useEffect(() => {
+		let cancelled = false;
+
+		getPublicHolidaysForRange(
+			attendancePeriod.startDate,
+			attendancePeriod.endDate,
+		)
+			.then((holidays) => {
+				if (!cancelled) {
+					setPublicHolidays(holidays);
+					setPublicHolidaysRangeKey(publicHolidaysPeriodKey);
+					setPublicHolidaysError("");
+				}
+			})
+			.catch((error: unknown) => {
+				if (!cancelled) {
+					console.error("Failed to load public holidays:", error);
+					setPublicHolidaysError(
+						error instanceof Error
+							? error.message
+							: t("managePublicHolidays.loadError"),
+					);
+				}
+			});
+
+		return () => {
+			cancelled = true;
+		};
+	}, [
+		attendancePeriod.startDate,
+		attendancePeriod.endDate,
+		publicHolidaysPeriodKey,
+		t,
+	]);
+
+	const handlePublicHolidaysSaved = () => {
+		getPublicHolidaysForRange(
+			attendancePeriod.startDate,
+			attendancePeriod.endDate,
+		)
+			.then((holidays) => {
+				setPublicHolidays(holidays);
+				setPublicHolidaysRangeKey(publicHolidaysPeriodKey);
+				setPublicHolidaysError("");
+			})
+			.catch((error: unknown) => {
+				console.error("Failed to refresh public holidays:", error);
+				setPublicHolidaysError(
+					error instanceof Error
+						? error.message
+						: t("managePublicHolidays.loadError"),
+				);
+			});
+	};
+
 	useEffect(() => {
 		let cancelled = false;
 
@@ -799,7 +926,11 @@ function AttendanceApp({
   const operations = Object.values(pendingOperations);
   const codes = Object.values(pendingCodes);
 
-  if (operations.length === 0 && codes.length === 0) {
+  if (
+    operations.length === 0 &&
+    codes.length === 0 &&
+    !hasPendingHolidayFills
+  ) {
     setSaveMessage(t("tools.noChangesToSave"));
     return;
   }
@@ -842,8 +973,38 @@ function AttendanceApp({
 
     }
 
-    if (codes.length > 0) {
-      await saveAttendanceBatch(codes);
+    let publicHolidayFillResult = {
+      publicHolidaysCreatedCount: 0,
+      publicHolidaysSkippedLockedCount: 0,
+    };
+
+    if (codes.length > 0 || hasPendingHolidayFills) {
+      const selectedDepartment = departments.find(
+        (item) => item.name === department,
+      );
+      const fillDepartmentId =
+        user.role === "SUPER_ADMIN" && department !== "all"
+          ? selectedDepartment?.id ?? null
+          : null;
+      if (
+        hasPendingHolidayFills &&
+        user.role === "SUPER_ADMIN" &&
+        department !== "all" &&
+        fillDepartmentId === null
+      ) {
+        throw new Error(t("tools.departmentUnavailable"));
+      }
+      const result = await saveAttendanceBatch(
+        codes,
+        hasPendingHolidayFills
+          ? {
+              startDate: attendancePeriod.startDate,
+              endDate: attendancePeriod.endDate,
+              departmentId: fillDepartmentId,
+            }
+          : undefined,
+      );
+      publicHolidayFillResult = result;
       setPendingCodes({});
     }
 
@@ -853,7 +1014,17 @@ function AttendanceApp({
     );
 
     setAttendance(refreshedAttendance);
-    setSaveMessage(t("tools.attendanceSaved"));
+    setSaveMessage(
+      publicHolidayFillResult.publicHolidaysCreatedCount > 0
+        ? t("tools.attendanceSavedWithHolidays", {
+            count: publicHolidayFillResult.publicHolidaysCreatedCount,
+          })
+        : publicHolidayFillResult.publicHolidaysSkippedLockedCount > 0
+          ? t("tools.attendanceSavedWithLockedHolidays", {
+              count: publicHolidayFillResult.publicHolidaysSkippedLockedCount,
+            })
+          : t("tools.attendanceSaved"),
+    );
   } catch (error) {
     console.error("Failed to save attendance:", error);
 
@@ -934,6 +1105,13 @@ function AttendanceApp({
 			/>
 			<main className="p-6 space-y-6">
 				<div className="flex flex-wrap items-center gap-3">
+					{canManagePeriodLock && (
+						<ManagePublicHolidays
+							year={year}
+							onHolidaysSaved={handlePublicHolidaysSaved}
+						/>
+					)}
+
 					{user.role === "SUPER_ADMIN" && (
 						<ManageUsers departments={departments} />
 					)}
@@ -999,6 +1177,15 @@ function AttendanceApp({
 					onPartialPeriodLockChange={handlePartialPeriodLockChange}
 				/>
 
+				{publicHolidaysError && (
+					<p
+						role="alert"
+						className="rounded-lg border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700"
+					>
+						{publicHolidaysError}
+					</p>
+				)}
+
 				<AttendanceTable
 					startDate={attendancePeriod.startDate}
 					endDate={attendancePeriod.endDate}
@@ -1009,7 +1196,7 @@ function AttendanceApp({
 					onUpdateInterval={handleUpdateInterval}
 					onDeleteInterval={handleDeleteInterval}
 					onSaveAttendance={handleSaveAttendance}
-					hasUnsavedChanges={hasPendingChanges}
+					hasUnsavedChanges={hasPendingChanges || hasPendingHolidayFills}
 					isSaving={isSaving}
 					saveMessage={saveMessage}
 					isLoadingEmployees={isLoadingEmployees}

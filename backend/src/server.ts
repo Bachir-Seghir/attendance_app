@@ -16,6 +16,7 @@ import {
   type AuthenticatedRequest,
 } from "./middleware/auth.js";
 import usersRoutes from "./routes/users.js";
+import publicHolidaysRoutes from "./routes/public-holidays.js";
 
 import {
   getAttendancePeriodForDate,
@@ -23,6 +24,7 @@ import {
   getPartialAttendancePeriodLockDates,
   isPartialAttendancePeriodLockActive,
   isAttendanceDateSaveable,
+  getAlgeriaTodayDateKey,
 } from "./utils/attendance-period.js";
 
 const ATTENDANCE_CODES = [
@@ -271,6 +273,7 @@ app.use(express.json());
 
 app.use("/api/auth", authRoutes);
 app.use("/api/users", usersRoutes);
+app.use("/api/public-holidays", publicHolidaysRoutes);
 
 // Health check endpoint
 app.get("/api/health", (req, res) => {
@@ -1097,9 +1100,13 @@ if (permissionError) {
   }
 });
 
-app.post("/api/attendance/batch",authenticateToken, authorizeRoles(Role.SUPER_ADMIN, Role.ATTENDANCE_OFFICER), async (req, res) => {
+app.post(
+  "/api/attendance/batch",
+  authenticateToken,
+  authorizeRoles(Role.SUPER_ADMIN, Role.ATTENDANCE_OFFICER),
+  async (req, res) => {
   try {
-    const { changes } = req.body;
+    const { changes, publicHolidayFill } = req.body ?? {};
 
     if (!Array.isArray(changes)) {
       res.status(400).json({
@@ -1109,123 +1116,264 @@ app.post("/api/attendance/batch",authenticateToken, authorizeRoles(Role.SUPER_AD
       return;
     }
 
-    if (changes.length === 0) {
-  res.status(400).json({
-    status: "error",
-    message: "No attendance changes provided",
-  });
-  return;
+    if (changes.length === 0 && !publicHolidayFill) {
+      res.status(400).json({
+        status: "error",
+        message: "No attendance changes provided",
+      });
+      return;
     }
-for (const change of changes) {
-  if (!change || typeof change !== "object") {
-    res.status(400).json({
-      status: "error",
-      message: "Invalid attendance data.",
-    });
-    return;
-  }
+    const normalizedChanges: {
+      employeeId: number;
+      date: Date;
+      value: string;
+    }[] = [];
 
-  const employeeId = Number(change.employeeId);
-  const date = parseAttendanceDate(change.date);
-
-  if (
-    !Number.isInteger(employeeId) ||
-    employeeId <= 0 ||
-    !date ||
-    typeof change.value !== "string" ||
-    (change.value.trim() !== "" &&
-      !isValidAttendanceValue(change.value))
-  ) {
-    res.status(400).json({
-      status: "error",
-      message: "Invalid attendance data.",
-    });
-    return;
-  }
-
-  const permissionError = await checkAttendanceWriteAccess(
-    req,
-    employeeId,
-    date
-  );
-
-  if (permissionError) {
-    res.status(403).json({
-      status: "error",
-      message: permissionError,
-    });
-    return;
-  }
-}
-    
-    const operations = changes.map((change) => {
-      const { employeeId, date, value } = change;
-
-      const parsedEmployeeId = Number(employeeId);
-
-      if (
-  !Number.isInteger(parsedEmployeeId) ||
-  parsedEmployeeId <= 0 ||
-  typeof date !== "string" ||
-  !/^\d{4}-\d{2}-\d{2}$/.test(date) ||
-  typeof value !== "string"
-) {
-  throw new Error("Invalid attendance data");
-}
-
-const parsedDate = new Date(`${date}T00:00:00.000Z`);
-
-if (
-  Number.isNaN(parsedDate.getTime()) ||
-  parsedDate.toISOString().slice(0, 10) !== date
-) {
-  throw new Error("Invalid attendance date");
-}
-
-if (value.trim() !== "" && !isValidAttendanceValue(value)) {
-  throw new Error(`Invalid attendance value: ${value}`);
-}
-
-      const recordDate = new Date(`${date}T00:00:00.000Z`);
-
-      if (value.trim() === "") {
-        return prisma.attendance.deleteMany({
-          where: {
-            employeeId: parsedEmployeeId,
-            date: recordDate,
-          },
+    for (const change of changes) {
+      if (!change || typeof change !== "object") {
+        return res.status(400).json({
+          status: "error",
+          message: "Invalid attendance data.",
         });
       }
 
-      return prisma.attendance.upsert({
-        where: {
-          employeeId_date: {
-            employeeId: parsedEmployeeId,
-            date: recordDate,
-          },
-        },
-        update: {
-          value: value.trim().toUpperCase(),
-        },
-        create: {
-          employeeId: parsedEmployeeId,
-          date: recordDate,
-          value: value.trim().toUpperCase(),
-        },
-      });
-    });
+      const employeeId = Number(change.employeeId);
+      const date = parseAttendanceDate(change.date);
 
-    await prisma.$transaction(operations);
+      if (
+        !Number.isInteger(employeeId) ||
+        employeeId <= 0 ||
+        !date ||
+        typeof change.value !== "string" ||
+        (change.value.trim() !== "" &&
+          !isValidAttendanceValue(change.value))
+      ) {
+        return res.status(400).json({
+          status: "error",
+          message: "Invalid attendance data.",
+        });
+      }
+
+      const permissionError = await checkAttendanceWriteAccess(
+        req,
+        employeeId,
+        date
+      );
+
+      if (permissionError) {
+        return res.status(403).json({
+          status: "error",
+          message: permissionError,
+        });
+      }
+
+      normalizedChanges.push({
+        employeeId,
+        date,
+        value: change.value.trim().toUpperCase(),
+      });
+    }
+
+    let fillRange: {
+      startDate: Date;
+      endDate: Date;
+      departmentId: number | null;
+    } | null = null;
+
+    if (publicHolidayFill !== undefined && publicHolidayFill !== null) {
+      const startDate = parseAttendanceDate(publicHolidayFill.startDate);
+      const endDate = parseAttendanceDate(publicHolidayFill.endDate);
+      const requestedDepartmentId = publicHolidayFill.departmentId;
+
+      if (
+        !startDate ||
+        !endDate ||
+        startDate > endDate ||
+        (endDate.getTime() - startDate.getTime()) / 86_400_000 > 62 ||
+        (requestedDepartmentId !== null &&
+          requestedDepartmentId !== undefined &&
+          (typeof requestedDepartmentId !== "number" ||
+            !Number.isInteger(requestedDepartmentId) ||
+            requestedDepartmentId <= 0))
+      ) {
+        return res.status(400).json({
+          status: "error",
+          message: "Invalid public holiday attendance range.",
+        });
+      }
+
+      const user = getAuthenticatedUser(req);
+      if (user.role === Role.ATTENDANCE_OFFICER && user.departmentId === null) {
+        return res.status(403).json({
+          status: "error",
+          message: "Your account has no assigned department.",
+        });
+      }
+
+      const departmentId =
+        user.role === Role.ATTENDANCE_OFFICER
+          ? user.departmentId
+          : requestedDepartmentId == null
+            ? null
+            : Number(requestedDepartmentId);
+
+      if (
+        departmentId !== null &&
+        !(await prisma.department.findUnique({ where: { id: departmentId } }))
+      ) {
+        return res.status(400).json({
+          status: "error",
+          message: "Invalid department ID.",
+        });
+      }
+
+      fillRange = { startDate, endDate, departmentId };
+    }
+
+    const result = await prisma.$transaction(async (tx) => {
+      for (const change of normalizedChanges) {
+        if (change.value === "") {
+          await tx.attendance.deleteMany({
+            where: {
+              employeeId: change.employeeId,
+              date: change.date,
+            },
+          });
+        } else {
+          await tx.attendance.upsert({
+            where: {
+              employeeId_date: {
+                employeeId: change.employeeId,
+                date: change.date,
+              },
+            },
+            update: { value: change.value },
+            create: {
+              employeeId: change.employeeId,
+              date: change.date,
+              value: change.value,
+            },
+          });
+        }
+      }
+
+      let publicHolidaysCreatedCount = 0;
+      let publicHolidaysSkippedLockedCount = 0;
+
+      if (fillRange) {
+        const today = new Date(
+          `${getAlgeriaTodayDateKey()}T00:00:00.000Z`
+        );
+        const holidays = await tx.publicHoliday.findMany({
+          where: {
+            date: {
+              gte: fillRange.startDate,
+              lte: fillRange.endDate < today ? fillRange.endDate : today,
+            },
+          },
+          orderBy: { date: "asc" },
+        });
+        const employees = await tx.employee.findMany({
+          where: {
+            isActive: true,
+            ...(fillRange.departmentId !== null
+              ? { departmentId: fillRange.departmentId }
+              : {}),
+          },
+          select: { id: true },
+        });
+        const employeeIds = employees.map((employee) => employee.id);
+
+        for (const holiday of holidays) {
+          if (employeeIds.length === 0) continue;
+
+          const existingRecords = await tx.attendance.findMany({
+            where: {
+              employeeId: { in: employeeIds },
+              date: holiday.date,
+            },
+            select: {
+              id: true,
+              employeeId: true,
+              value: true,
+              intervals: { select: { id: true } },
+            },
+          });
+          const existingByEmployee = new Map(
+            existingRecords.map((record) => [record.employeeId, record])
+          );
+          const blankRecords = existingRecords.filter(
+            (record) =>
+              record.value.trim() === "" && record.intervals.length === 0
+          );
+          const missingEmployeeIds = employeeIds.filter(
+            (employeeId) => !existingByEmployee.has(employeeId)
+          );
+          const fillableCount = blankRecords.length + missingEmployeeIds.length;
+          if (fillableCount === 0) continue;
+
+          const permissionError = await checkAttendanceWriteAccess(
+            req,
+            employeeIds[0],
+            holiday.date
+          );
+          if (permissionError) {
+            if (
+              permissionError.includes("part of the attendance period is locked") ||
+              permissionError.includes("attendance period is locked")
+            ) {
+              publicHolidaysSkippedLockedCount += fillableCount;
+              continue;
+            }
+
+            throw new Error(permissionError);
+          }
+
+          if (blankRecords.length > 0) {
+            const updated = await tx.attendance.updateMany({
+              where: {
+                id: { in: blankRecords.map((record) => record.id) },
+                value: "",
+                intervals: { none: {} },
+              },
+              data: { value: "F" },
+            });
+            publicHolidaysCreatedCount += updated.count;
+          }
+
+          const missingRecords = missingEmployeeIds
+            .map((employeeId) => ({
+              employeeId,
+              date: holiday.date,
+              value: "F",
+            }));
+          if (missingRecords.length > 0) {
+            const created = await tx.attendance.createMany({
+              data: missingRecords,
+              skipDuplicates: true,
+            });
+            publicHolidaysCreatedCount += created.count;
+          }
+        }
+      }
+
+      return { publicHolidaysCreatedCount, publicHolidaysSkippedLockedCount };
+    });
 
     res.json({
       status: "success",
       message: "Attendance saved successfully!",
-      savedCount: changes.length,
+      savedCount: normalizedChanges.length,
+      ...result,
     });
  } catch (error) {
   console.error(error);
 
-  if (error instanceof Error && error.message.startsWith("Invalid")) {
+  if (
+    error instanceof Error &&
+    (error.message.startsWith("Invalid") ||
+      error.message === "Your account has no assigned department.")
+  ) {
     res.status(400).json({
       status: "error",
       message: error.message,
@@ -1405,7 +1553,8 @@ app.post(
             });
           }
         }
-      });
+          }
+      );
 
       res.json({
         status: "success",

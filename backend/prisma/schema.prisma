@@ -18,6 +18,11 @@ enum CRReason {
   RECOVERY_LEAVE
 }
 
+enum PublicHolidayType {
+  NATIONAL
+  RELIGIOUS
+}
+
 generator client {
   provider = "prisma-client-js"
 }
@@ -126,10 +131,17 @@ model PublicHoliday {
   id          Int      @id @default(autoincrement())
   date        DateTime @unique @db.Date
   name        String
+  type        PublicHolidayType @default(NATIONAL)
   source      String?
   isConfirmed Boolean  @default(false)
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
+}
+
+model PublicHolidaySync {
+  year     Int      @id
+  source   String
+  syncedAt DateTime @default(now())
 }
 
 model PeriodHolidayOverride {

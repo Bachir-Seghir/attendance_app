@@ -106,6 +106,14 @@ const apiErrorKeys: Record<string, string> = {
   "This attendance period is locked. Contact your manager if it needs to be reopened.": "lockedWhole",
   "Future attendance cannot be saved. You can only save attendance for today or past dates.": "futureAttendance",
   "No attendance changes provided": "noAttendanceChanges",
+  "Failed to retrieve public holidays.": "retrievePublicHolidaysFailed",
+  "Failed to save public holidays.": "savePublicHolidaysFailed",
+  "A valid year between 1900 and 2200 is required.": "invalidHolidayYear",
+  "A valid year and holiday list are required.": "publicHolidayYearRequired",
+  "The public holiday range cannot exceed 63 days.": "publicHolidayRangeTooLong",
+  "Invalid public holiday attendance range.": "invalidHolidayAttendanceRange",
+  "Invalid public holiday data.": "invalidPublicHoliday",
+  "Public holiday dates must be unique.": "duplicatePublicHolidayDate",
 };
 
 function translateApiError(message: string): string {
@@ -528,12 +536,75 @@ export interface AttendanceChange {
   value: string;
 }
 
+export type PublicHolidayType = "NATIONAL" | "RELIGIOUS";
+
+export interface PublicHoliday {
+  id: number;
+  date: string;
+  name: string;
+  type: PublicHolidayType;
+  source: string | null;
+  isConfirmed: boolean;
+}
+
+interface PublicHolidayResponse {
+  status: string;
+  data: PublicHoliday[];
+}
+
+export async function getPublicHolidaysForYear(
+  year: number
+): Promise<PublicHoliday[]> {
+  const response = await apiRequest<PublicHolidayResponse>(
+    `/public-holidays?${new URLSearchParams({ year: String(year) })}`
+  );
+  return response.data;
+}
+
+export async function getPublicHolidaysForRange(
+  startDate: string,
+  endDate: string
+): Promise<PublicHoliday[]> {
+  const query = new URLSearchParams({ startDate, endDate });
+  const response = await apiRequest<PublicHolidayResponse>(
+    `/public-holidays?${query}`
+  );
+  return response.data;
+}
+
+export async function savePublicHolidays(
+  year: number,
+  holidays: Pick<PublicHoliday, "date" | "name" | "type">[]
+): Promise<PublicHoliday[]> {
+  const response = await apiRequest<PublicHolidayResponse>(
+    `/public-holidays/${year}`,
+    {
+      method: "PUT",
+      body: JSON.stringify({ holidays }),
+    }
+  );
+  return response.data;
+}
+
+export interface AttendanceSaveResult {
+  savedCount: number;
+  publicHolidaysCreatedCount: number;
+  publicHolidaysSkippedLockedCount: number;
+}
+
+export interface PublicHolidayFill {
+  startDate: string;
+  endDate: string;
+  departmentId: number | null;
+}
+
 export async function saveAttendanceBatch(
-  changes: AttendanceChange[]
-): Promise<void> {
-  await apiRequest("/attendance/batch", {
+  changes: AttendanceChange[],
+  publicHolidayFill?: PublicHolidayFill
+): Promise<AttendanceSaveResult> {
+  return apiRequest<AttendanceSaveResult>("/attendance/batch", {
     method: "POST",
-    body: JSON.stringify({ changes }),
+    body: JSON.stringify({ changes, publicHolidayFill }),
   });
 }
 
