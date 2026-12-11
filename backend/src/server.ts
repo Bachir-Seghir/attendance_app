@@ -472,7 +472,7 @@ app.delete(
 
 app.post("/api/employees",authenticateToken, authorizeRoles(Role.SUPER_ADMIN, Role.MANAGER), async (req, res) => {
   try {
-    const { name, departmentId } = req.body;
+    const { name, departmentId, post } = req.body;
 
     if (!name || typeof name !== "string" || !name.trim()) {
       res.status(400).json({
@@ -504,10 +504,22 @@ app.post("/api/employees",authenticateToken, authorizeRoles(Role.SUPER_ADMIN, Ro
       return;
     }
 
+    if (
+      post !== undefined &&
+      (typeof post !== "string" || post.trim().length > 100)
+    ) {
+      res.status(400).json({
+        status: "error",
+        message: "Employee post must not exceed 100 characters",
+      });
+      return;
+    }
+
     const employee = await prisma.employee.create({
       data: {
         name: name.trim(),
         departmentId: parsedDepartmentId,
+        post: typeof post === "string" ? post.trim() : "",
       },
       include: {
         department: true,
@@ -612,7 +624,7 @@ if (includeInactive) {
         const employees = await prisma.employee.findMany({
             where,
             include: {
-                department: true,
+              department: true,
             },
             orderBy: {
                 name: "asc",
@@ -640,7 +652,7 @@ app.patch(
   async (req, res) => {
     try {
       const id = Number(req.params.id);
-      const { name, departmentId } = req.body;
+      const { name, departmentId, post } = req.body;
 
       if (!Number.isInteger(id) || id <= 0) {
         res.status(400).json({
@@ -665,6 +677,7 @@ app.patch(
       const data: {
         name?: string;
         departmentId?: number;
+        post?: string;
       } = {};
 
       if (name !== undefined) {
@@ -681,6 +694,20 @@ app.patch(
         }
 
         data.name = name.trim();
+      }
+      if (post !== undefined) {
+        if (
+          typeof post !== "string" ||
+          post.trim().length > 100
+        ) {
+          res.status(400).json({
+            status: "error",
+            message: "Employee post must not exceed 100 characters",
+          });
+          return;
+        }
+
+        data.post = post.trim();
       }
 
       if (departmentId !== undefined) {

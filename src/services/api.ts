@@ -56,6 +56,7 @@ const apiErrorKeys: Record<string, string> = {
   "Invalid employee ID.": "invalidEmployeeId",
   "Employee not found": "employeeNotFound",
   "Employee name must be between 1 and 100 characters": "employeeNameLength",
+  "Employee post must not exceed 100 characters": "employeePostLength",
   "No changes provided": "noChanges",
   "Failed to update employee": "updateEmployeeFailed",
   "Employee is already inactive": "employeeInactive",
@@ -370,6 +371,7 @@ export interface Employee {
   id: number;
   name: string;
   departmentId: number;
+  post: string;
   isActive: boolean;
   department: Department;
 }

@@ -1084,9 +1084,16 @@ const handleCellEntry = (
                           .join("")
                           .toUpperCase()}
                       </div>
-                      <span className="whitespace-nowrap font-semibold text-slate-700">
-                        {employee.name}
-                      </span>
+                      <div className="flex min-w-0 flex-col items-start">
+                        <span className="whitespace-nowrap font-semibold text-slate-700">
+                          {employee.name}
+                        </span>
+                        {employee.post?.trim() && (
+                          <span className="whitespace-nowrap text-xs font-medium text-slate-500">
+                            {employee.post}
+                          </span>
+                        )}
+                      </div>
                     </div>
                   </td>
 
