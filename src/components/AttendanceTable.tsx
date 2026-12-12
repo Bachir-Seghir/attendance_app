@@ -1,6 +1,6 @@
 
 
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import type {
@@ -390,6 +390,14 @@ onSaveCode,
 const [editingGroupId, setEditingGroupId] = useState<string | null>(null);
 const [codeValues, setCodeValues] = useState<Record<string, string>>({});
   const [focusedCell, setFocusedCell] = useState<string | null>(null);
+  const codeInputRefs = useRef<Record<string, HTMLInputElement | null>>({});
+
+useEffect(() => {
+  if (focusedCell) {
+    codeInputRefs.current[focusedCell]?.focus();
+  }
+}, [focusedCell]);
+  
   const [tableZoom, setTableZoom] = useState(1);
   const tableViewportRef = useRef<HTMLDivElement>(null);
   const tableRef = useRef<HTMLTableElement>(null);
@@ -1050,7 +1058,7 @@ const handleCellEntry = (
           className="w-full min-w-max border-separate border-spacing-0 text-sm"
         >
 
-          <thead>
+          <thead className="">
 
   {/* Master headers */}
           <tr className="bg-gradient-to-r from-[#084b54] to-[#084b54] text-white">
@@ -1405,7 +1413,11 @@ const defaultCode =
     ) : canEditThisCell ? (
       <div className="relative h-12 w-12">
         <input
-          title={t("attendanceTable.timeEntryHint")}
+                                      title={t("attendanceTable.timeEntryHint")}
+                                      ref={(element) => {
+    codeInputRefs.current[key] = element;
+                                      }}
+                                      
           type="text"
           value={codeValues[key] ?? ""}
           placeholder={t("attendanceTable.hourShort")}
@@ -1433,7 +1445,7 @@ const defaultCode =
           title={t("attendanceTable.addOvertime")}
           type="button"
           onClick={() => openNewInterval(employee.id, date)}
-          className="absolute -bottom-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-emerald-500 text-base text-white shadow-sm hover:bg-orange-500"
+          className="absolute -bottom-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full bg-emerald-500/50 text-base text-white shadow-sm hover:bg-orange-500"
         >
           +
         </button>

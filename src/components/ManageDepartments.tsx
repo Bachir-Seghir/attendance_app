@@ -117,8 +117,8 @@ export default function ManageDepartments({
 
             {isOpen && (
                 <div
-                    className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
-                    onMouseDown={(event) => {
+                    className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 mt-[90px]"
+                    onMouseDown={(event) => { 
                         if (event.target === event.currentTarget && busyId === null) {
                             setIsOpen(false);
                             cancelEditing();

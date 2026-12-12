@@ -77,7 +77,7 @@ export default function AddDepartment({
 
             {isOpen && (
                 <div
-                    className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+                    className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4 mt-[90px]"
                     onMouseDown={(e) => {
                         if (e.target === e.currentTarget) handleClose();
                     }}
