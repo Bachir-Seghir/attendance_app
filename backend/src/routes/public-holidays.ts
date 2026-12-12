@@ -14,6 +14,7 @@ import {
   publicHolidaySyncSource,
   type PublicHolidayCandidate,
 } from "../utils/public-holiday-provider.js";
+import { reconcileCRForAttendanceDates } from "../utils/cr-ledger.js";
 
 const router = express.Router();
 
@@ -81,6 +82,32 @@ async function ensureYearSynced(year: number): Promise<void> {
         create: { year, source: publicHolidaySyncSource },
       }),
     ]);
+
+    const candidateDates = candidates.map(
+      (candidate) => new Date(`${candidate.date}T00:00:00.000Z`),
+    );
+    const affectedAttendance = await prisma.attendance.findMany({
+      where: { date: { in: candidateDates } },
+      select: { employeeId: true, date: true },
+    });
+    const datesByEmployee = new Map<number, Date[]>();
+
+    for (const attendance of affectedAttendance) {
+      const dates = datesByEmployee.get(attendance.employeeId) ?? [];
+      dates.push(attendance.date);
+      datesByEmployee.set(attendance.employeeId, dates);
+    }
+
+    try {
+      for (const [employeeId, dates] of datesByEmployee) {
+        await prisma.$transaction((tx) =>
+          reconcileCRForAttendanceDates(tx, employeeId, dates),
+        );
+      }
+    } catch (error) {
+      await prisma.publicHolidaySync.deleteMany({ where: { year } });
+      throw error;
+    }
   } catch (error) {
     const syncExists = await prisma.publicHolidaySync.findUnique({
       where: { year },
@@ -260,6 +287,13 @@ router.put(
       const yearStart = new Date(Date.UTC(year, 0, 1));
       const nextYearStart = new Date(Date.UTC(year + 1, 0, 1));
       const saved = await prisma.$transaction(async (tx) => {
+        const existingHolidays = await tx.publicHoliday.findMany({
+          where: { date: { gte: yearStart, lt: nextYearStart } },
+          select: { date: true },
+        });
+        const oldHolidayDates = new Set(
+          existingHolidays.map((holiday) => toDateKey(holiday.date)),
+        );
         const retainedDates = normalized.map(
           (holiday) => new Date(`${holiday.date}T00:00:00.000Z`)
         );
@@ -299,11 +333,61 @@ router.put(
           create: { year, source: publicHolidaySyncSource },
         });
 
-        return tx.publicHoliday.findMany({
+        const updatedHolidays = await tx.publicHoliday.findMany({
           where: { date: { gte: yearStart, lt: nextYearStart } },
           orderBy: { date: "asc" },
         });
+        const newHolidayDates = new Set(
+          updatedHolidays.map((holiday) => toDateKey(holiday.date)),
+        );
+        const changedHolidayDates = [
+          ...new Set([...oldHolidayDates, ...newHolidayDates]),
+        ]
+          .filter(
+            (date) =>
+              oldHolidayDates.has(date) !== newHolidayDates.has(date),
+          )
+          .map((date) => new Date(`${date}T00:00:00.000Z`));
+
+        if (changedHolidayDates.length > 0) {
+          const affectedAttendance = await tx.attendance.findMany({
+            where: { date: { in: changedHolidayDates } },
+            select: { employeeId: true, date: true },
+          });
+          const datesByEmployee = new Map<number, Date[]>();
+
+          for (const attendance of affectedAttendance) {
+            const dates = datesByEmployee.get(attendance.employeeId) ?? [];
+            dates.push(attendance.date);
+            datesByEmployee.set(attendance.employeeId, dates);
+          }
+
+          for (const [employeeId, dates] of datesByEmployee) {
+            await reconcileCRForAttendanceDates(tx, employeeId, dates);
+          }
+        }
+
+        return updatedHolidays;
       });
+
+      const attendanceForYear = await prisma.attendance.findMany({
+        where: { date: { gte: yearStart, lt: nextYearStart } },
+        select: { employeeId: true, date: true },
+      });
+      const attendanceDatesByEmployee = new Map<number, Date[]>();
+
+      for (const attendance of attendanceForYear) {
+        const dates =
+          attendanceDatesByEmployee.get(attendance.employeeId) ?? [];
+        dates.push(attendance.date);
+        attendanceDatesByEmployee.set(attendance.employeeId, dates);
+      }
+
+      for (const [employeeId, dates] of attendanceDatesByEmployee) {
+        await prisma.$transaction((tx) =>
+          reconcileCRForAttendanceDates(tx, employeeId, dates),
+        );
+      }
 
       return res.json({
         status: "success",

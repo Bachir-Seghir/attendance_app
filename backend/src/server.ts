@@ -30,6 +30,10 @@ import {
   isAttendanceDateSaveable,
   getAlgeriaTodayDateKey,
 } from "./utils/attendance-period.js";
+import {
+  hasCRBalanceForLeave,
+  reconcileCRForAttendanceDates,
+} from "./utils/cr-ledger.js";
 
 const ATTENDANCE_CODES = [
   "R",
@@ -630,10 +634,24 @@ if (includeInactive) {
                 name: "asc",
             },
         });
+        const crBalances = await prisma.cRTransaction.groupBy({
+            by: ["employeeId"],
+            where: { employeeId: { in: employees.map((employee) => employee.id) } },
+            _sum: { amount: true },
+        });
+        const crBalanceByEmployee = new Map(
+            crBalances.map((balance) => [
+              balance.employeeId,
+              balance._sum.amount ?? 0,
+            ]),
+        );
 
         res.json({
             status: "success",
-            data: employees,
+            data: employees.map((employee) => ({
+              ...employee,
+              crBalance: crBalanceByEmployee.get(employee.id) ?? 0,
+            })),
         });
     } catch (error) {
         console.error(error);
@@ -953,29 +971,65 @@ if (permissionError) {
       return;
     }
 
-    const attendance = await prisma.attendance.upsert({
-      where: {
-        employeeId_date: {
-          employeeId: parsedEmployeeId,
-          date: new Date(`${date}T00:00:00.000Z`),
+    const normalizedValue = value.trim().toUpperCase();
+    const result = await prisma.$transaction(async (tx) => {
+      if (normalizedValue === "CR") {
+        const existing = await tx.attendance.findUnique({
+          where: {
+            employeeId_date: {
+              employeeId: parsedEmployeeId,
+              date: parsedDate,
+            },
+          },
+          select: { intervals: { select: { id: true } } },
+        });
+
+        if (existing?.intervals.length) {
+          throw new Error("CR leave cannot contain work intervals.");
+        }
+
+        if (!(await hasCRBalanceForLeave(tx, parsedEmployeeId, parsedDate))) {
+          throw new Error("Insufficient CR balance.");
+        }
+      }
+
+      const attendance = await tx.attendance.upsert({
+        where: {
+          employeeId_date: {
+            employeeId: parsedEmployeeId,
+            date: parsedDate,
+          },
         },
-      },
-      update: {
-        value: value.trim().toUpperCase(),
-      },
-      create: {
-        employeeId: parsedEmployeeId,
-        date: new Date(`${date}T00:00:00.000Z`),
-        value: value.trim().toUpperCase(),
-      },
-    });
+        update: { value: normalizedValue },
+        create: {
+          employeeId: parsedEmployeeId,
+          date: parsedDate,
+          value: normalizedValue,
+        },
+      });
+
+      await reconcileCRForAttendanceDates(tx, parsedEmployeeId, [parsedDate]);
+      return attendance;
+    }, { isolationLevel: "Serializable" });
 
     res.status(200).json({
       status: "success",
-      data: attendance,
+      data: result,
     });
   } catch (error) {
     console.error(error);
+
+    if (
+      error instanceof Error &&
+      (error.message === "Insufficient CR balance." ||
+        error.message === "CR leave cannot contain work intervals.")
+    ) {
+      res.status(409).json({
+        status: "error",
+        message: error.message,
+      });
+      return;
+    }
 
     res.status(500).json({
       status: "error",
@@ -1046,6 +1100,12 @@ queryEndExclusive.setUTCDate(queryEndExclusive.getUTCDate() + 2);
   intervals: {
     orderBy: {
       startMinute: "asc",
+    },
+  },
+  crTransactions: {
+    select: {
+      amount: true,
+      reason: true,
     },
   },
 },
@@ -1271,6 +1331,30 @@ app.post(
             },
           });
         } else {
+          if (change.value === "CR") {
+            const existing = await tx.attendance.findUnique({
+              where: {
+                employeeId_date: {
+                  employeeId: change.employeeId,
+                  date: change.date,
+                },
+              },
+              select: { intervals: { select: { id: true } } },
+            });
+
+            if (existing?.intervals.length) {
+              throw new Error("CR leave cannot contain work intervals.");
+            }
+
+            if (!(await hasCRBalanceForLeave(
+              tx,
+              change.employeeId,
+              change.date,
+            ))) {
+              throw new Error("Insufficient CR balance.");
+            }
+          }
+
           await tx.attendance.upsert({
             where: {
               employeeId_date: {
@@ -1285,6 +1369,12 @@ app.post(
               value: change.value,
             },
           });
+
+          await reconcileCRForAttendanceDates(
+            tx,
+            change.employeeId,
+            [change.date],
+          );
         }
       }
 
@@ -1399,6 +1489,18 @@ app.post(
     });
  } catch (error) {
   console.error(error);
+
+  if (
+    error instanceof Error &&
+    (error.message === "Insufficient CR balance." ||
+      error.message === "CR leave cannot contain work intervals.")
+  ) {
+    res.status(409).json({
+      status: "error",
+      message: error.message,
+    });
+    return;
+  }
 
   if (
     error instanceof Error &&
@@ -1583,6 +1685,12 @@ app.post(
               })),
             });
           }
+
+          await reconcileCRForAttendanceDates(
+            tx,
+            change.employeeId,
+            [change.date],
+          );
         }
           }
       );
@@ -1710,7 +1818,7 @@ app.post(
                   date: segmentDate,
                 },
               },
-              update: {},
+              update: { value: "" },
               create: {
                 employeeId,
                 date: segmentDate,
@@ -1732,6 +1840,12 @@ app.post(
               date: segment.date,
             });
           }
+
+          await reconcileCRForAttendanceDates(
+            tx,
+            employeeId,
+            segments.map((segment) => parseAttendanceDate(segment.date)!),
+          );
 
           return {
             hasOverlap: false as const,
@@ -1954,7 +2068,7 @@ if (typeof groupId !== "string" || groupId.length === 0 || groupId.length > 100)
                   date: segmentDate,
                 },
               },
-              update: {},
+              update: { value: "" },
               create: {
                 employeeId,
                 date: segmentDate,
@@ -1976,6 +2090,17 @@ if (typeof groupId !== "string" || groupId.length === 0 || groupId.length > 100)
               date: segment.date,
             });
           }
+
+          await reconcileCRForAttendanceDates(
+            tx,
+            employeeId,
+            [
+              ...existingGroup.map((interval) => interval.attendance.date),
+              ...segments.map((segment) =>
+                parseAttendanceDate(segment.date)!
+              ),
+            ],
+          );
 
           return {
             hasOverlap: false as const,
@@ -2082,9 +2207,15 @@ if (typeof groupId !== "string" || groupId.length === 0 || groupId.length > 100)
 
       // 4. Delete all segments in one transaction.
       const result = await prisma.$transaction(async (tx) => {
-        return tx.attendanceInterval.deleteMany({
+        const deleted = await tx.attendanceInterval.deleteMany({
           where: { groupId },
         });
+        await reconcileCRForAttendanceDates(
+          tx,
+          employeeId,
+          existingGroup.map((interval) => interval.attendance.date),
+        );
+        return deleted;
       });
 
       res.json({

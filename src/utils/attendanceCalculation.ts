@@ -187,37 +187,30 @@ export function formatMinutesAsHours(minutes: number): string {
     : `${hours}h${String(remainingMinutes).padStart(2, "0")}`;
 }
 
-export function calculateDailyCR(
+type CRWorkReason = "PUBLIC_HOLIDAY" | "FRIDAY_WORK" | "NIGHT_SHIFT";
+
+function getDailyCRReason(
   intervals: { startMinute: number; endMinute: number }[],
   date: DateKey,
-  publicHolidayDates: Set<string> = new Set()
-): number {
+  publicHolidayDates: Set<string>
+): CRWorkReason | null {
   const day = new Date(`${date}T00:00:00.000Z`).getUTCDay();
-
   const isFriday = day === 5;
   const isPublicHoliday = publicHolidayDates.has(date);
-
-  // Total worked time on this date
-  const totals = calculateDailyIntervalTotals(
-    intervals,
-    date,
-    publicHolidayDates
-  );
-
-  // Actual clock time inside 21:00–05:00
-  // Do not use totals.r3Minutes here because public holidays
-  // classify all working hours as R3.
-  let nightMinutes = 0;
+  let workedMinutes = 0;
+  let r3Minutes = 0;
 
   for (const interval of intervals) {
-    nightMinutes += getOverlapMinutes(
+    if (interval.endMinute <= interval.startMinute) continue;
+
+    workedMinutes += interval.endMinute - interval.startMinute;
+    r3Minutes += getOverlapMinutes(
       interval.startMinute,
       interval.endMinute,
       0,
-      300
+      240
     );
-
-    nightMinutes += getOverlapMinutes(
+    r3Minutes += getOverlapMinutes(
       interval.startMinute,
       interval.endMinute,
       1260,
@@ -225,15 +218,90 @@ export function calculateDailyCR(
     );
   }
 
-  const workedMoreThan7Hours = totals.totalMinutes > 7 * 60;
+  if (workedMinutes === 0) return null;
+  if (isPublicHoliday) return "PUBLIC_HOLIDAY";
+  if (isFriday) return "FRIDAY_WORK";
+  return r3Minutes > 0 ? "NIGHT_SHIFT" : null;
+}
 
-  const earnsCR =
-    // Friday or public holiday: more than 7 hours
-    ((isFriday || isPublicHoliday) && workedMoreThan7Hours) ||
+export function calculateDailyCR(
+  intervals: { startMinute: number; endMinute: number }[],
+  date: DateKey,
+  publicHolidayDates: Set<string> = new Set()
+): number {
+  return getDailyCRReason(intervals, date, publicHolidayDates) ? 1 : 0;
+}
 
-    // Saturday through Thursday: any actual work from 21:00 to 05:00
-    // more than 4 actual night hours
-    (!isFriday && !isPublicHoliday && nightMinutes > 4 * 60);
+export function calculateCRContributionsByDate(
+  records: {
+    employeeId: number;
+    date: DateKey;
+    value: string;
+    intervals: {
+      groupId: string;
+      startMinute: number;
+      endMinute: number;
+    }[];
+  }[],
+  publicHolidayDates: Set<string>
+): Map<string, number> {
+  const contributions = new Map<string, number>();
+  const intervalsByGroup = new Map<
+    string,
+    {
+      employeeId: number;
+      date: DateKey;
+      interval: { startMinute: number; endMinute: number };
+      reason: CRWorkReason;
+    }[]
+  >();
 
-  return earnsCR ? 1 : 0;
+  for (const record of records) {
+    const key = getAttendanceKey(record.employeeId, record.date);
+    const isRecoveryLeave = record.value.trim().toUpperCase() === "CR";
+    contributions.set(key, isRecoveryLeave ? -1 : 0);
+
+    if (isRecoveryLeave) continue;
+
+    for (const interval of record.intervals) {
+      const reason = getDailyCRReason(
+        [interval],
+        record.date,
+        publicHolidayDates,
+      );
+      if (!reason) continue;
+
+      const groupKey = `${record.employeeId}-${interval.groupId}`;
+      const group = intervalsByGroup.get(groupKey) ?? [];
+      group.push({
+        employeeId: record.employeeId,
+        date: record.date,
+        interval,
+        reason,
+      });
+      intervalsByGroup.set(groupKey, group);
+    }
+  }
+
+  const reasonPriority: Record<CRWorkReason, number> = {
+    NIGHT_SHIFT: 1,
+    FRIDAY_WORK: 2,
+    PUBLIC_HOLIDAY: 3,
+  };
+
+  for (const group of intervalsByGroup.values()) {
+    group.sort(
+      (a, b) =>
+        reasonPriority[b.reason] - reasonPriority[a.reason] ||
+        a.date.localeCompare(b.date),
+    );
+
+    const selected = group[0];
+    const key = getAttendanceKey(selected.employeeId, selected.date);
+    if (contributions.get(key) === 0) {
+      contributions.set(key, 1);
+    }
+  }
+
+  return contributions;
 }

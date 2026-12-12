@@ -57,6 +57,8 @@ const apiErrorKeys: Record<string, string> = {
   "Employee not found": "employeeNotFound",
   "Employee name must be between 1 and 100 characters": "employeeNameLength",
   "Employee post must not exceed 100 characters": "employeePostLength",
+  "Insufficient CR balance.": "insufficientCRBalance",
+  "CR leave cannot contain work intervals.": "crLeaveHasIntervals",
   "No changes provided": "noChanges",
   "Failed to update employee": "updateEmployeeFailed",
   "Employee is already inactive": "employeeInactive",
@@ -372,6 +374,7 @@ export interface Employee {
   name: string;
   departmentId: number;
   post: string;
+  crBalance: number;
   isActive: boolean;
   department: Department;
 }
@@ -418,6 +421,7 @@ export interface AttendanceRecord {
   date: string;
   value: string;
   intervals: AttendanceInterval[];
+  crTransactions?: { amount: number; reason: string }[];
   employee?: Employee;
 }
 

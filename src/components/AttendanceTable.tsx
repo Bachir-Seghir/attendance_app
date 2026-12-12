@@ -10,7 +10,7 @@ import type {
 } from "../services/api";
 
 import {
-
+  calculateCRContributionsByDate,
   calculateDailyIntervalTotals,
 getDefaultAttendanceCode,
   formatMinutesAsHours,
@@ -434,6 +434,40 @@ const [codeValues, setCodeValues] = useState<Record<string, string>>({});
 
   const todayDateKey = getAlgeriaDateKey();
 
+  const projectedCRBalances = useMemo(() => {
+    const balances = new Map(
+      employees.map((employee) => [employee.id, employee.crBalance ?? 0]),
+    );
+    const currentContributions = calculateCRContributionsByDate(
+      attendance.map((record) => ({
+        employeeId: record.employeeId,
+        date: record.date.slice(0, 10) as DateKey,
+        value: record.value,
+        intervals: record.intervals,
+      })),
+      publicHolidayDates,
+    );
+
+    for (const record of attendance) {
+      const date = record.date.slice(0, 10) as DateKey;
+      const currentContribution =
+        currentContributions.get(`${record.employeeId}-${date}`) ?? 0;
+      const savedContribution = (record.crTransactions ?? []).reduce(
+        (total, transaction) => total + transaction.amount,
+        0,
+      );
+
+      balances.set(
+        record.employeeId,
+        (balances.get(record.employeeId) ?? 0) +
+          currentContribution -
+          savedContribution,
+      );
+    }
+
+    return balances;
+  }, [attendance, employees, publicHolidayDates]);
+
   const validationErrors = useMemo(() => {
     const errors = new Map<string, Set<string>>();
     const visibleDates = new Set(dates);
@@ -520,17 +554,32 @@ const [codeValues, setCodeValues] = useState<Record<string, string>>({});
       }
     }
 
+    for (const record of attendance) {
+      if (record.value.trim().toUpperCase() !== "CR") continue;
+
+      const projectedBalance = projectedCRBalances.get(record.employeeId) ?? 0;
+      if (projectedBalance + 1 <= 0) {
+        addError(
+          record.employeeId,
+          record.date.slice(0, 10),
+          t("attendanceTable.insufficientCRBalance"),
+        );
+      }
+    }
+
     return errors;
   }, [
     attendance,
     dates,
     filteredEmployees,
     logicalIntervals,
+    projectedCRBalances,
     t,
     todayDateKey,
   ]);
 
   const hasValidationErrors = validationErrors.size > 0;
+
   const periodLockStatusReady =
     canBypassAttendanceLocks ||
     (!isLoadingAttendancePeriodLocks &&
@@ -662,7 +711,14 @@ const formatSegmentTime = (minute: number) =>
 
     );
 
-
+    if (record?.value.trim().toUpperCase() === "CR") {
+      return {
+        r1Minutes: 0,
+        r2Minutes: 0,
+        r3Minutes: 0,
+        totalMinutes: 0,
+      };
+    }
 
     return calculateDailyIntervalTotals(
 
@@ -1119,9 +1175,8 @@ const handleCellEntry = (
                     )}
                   </td>
 
-                  {/* CR will be implemented later */}
-                  <td className="border-b border-r border-slate-100 px-3 py-3 text-center text-slate-400 bg-slate-100">
-                    —
+                  <td className="border-b border-r border-slate-100 bg-slate-100 px-3 py-3 text-center font-semibold text-slate-700">
+                    {projectedCRBalances.get(employee.id) ?? employee.crBalance ?? 0}
                   </td>
 
 

@@ -111,7 +111,9 @@ export async function exportAttendanceExcel({
       );
 
       const dailyTotals = calculateDailyIntervalTotals(
-        record?.intervals ?? [],
+        record?.value.trim().toUpperCase() === "CR"
+          ? []
+          : record?.intervals ?? [],
         date
       );
 
@@ -351,7 +353,9 @@ export async function exportAttendanceExcel({
   );
 
   const dailyTotals = calculateDailyIntervalTotals(
-    record?.intervals ?? [],
+    record?.value.trim().toUpperCase() === "CR"
+      ? []
+      : record?.intervals ?? [],
     date
   );
 
@@ -376,7 +380,7 @@ export async function exportAttendanceExcel({
       formatMinutesAsHours(
         r1Minutes + r2Minutes + r3Minutes
       ),
-      "—",
+      String(employee.crBalance ?? 0),
       ...dailyValues,
     ]);
 

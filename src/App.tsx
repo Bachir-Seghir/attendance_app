@@ -219,11 +219,25 @@ function AttendanceApp({
 			attendancePeriod.startDate,
 			attendancePeriod.endDate,
 		)
-			.then((holidays) => {
+			.then(async (holidays) => {
+				const [refreshedAttendance, refreshedEmployees] = await Promise.all([
+					getAttendance(
+						attendancePeriod.startDate,
+						attendancePeriod.endDate,
+					),
+					getEmployees(
+						false,
+						attendancePeriod.startDate,
+						attendancePeriod.endDate,
+					),
+				]);
+
 				if (!cancelled) {
 					setPublicHolidays(holidays);
 					setPublicHolidaysRangeKey(publicHolidaysPeriodKey);
 					setPublicHolidaysError("");
+					setAttendance(refreshedAttendance);
+					setEmployees(refreshedEmployees);
 				}
 			})
 			.catch((error: unknown) => {
@@ -248,17 +262,27 @@ function AttendanceApp({
 	]);
 
 	const handlePublicHolidaysSaved = () => {
-		getPublicHolidaysForRange(
-			attendancePeriod.startDate,
-			attendancePeriod.endDate,
-		)
-			.then((holidays) => {
+		void Promise.all([
+			getPublicHolidaysForRange(
+				attendancePeriod.startDate,
+				attendancePeriod.endDate,
+			),
+			getAttendance(attendancePeriod.startDate, attendancePeriod.endDate),
+			getEmployees(
+				false,
+				attendancePeriod.startDate,
+				attendancePeriod.endDate,
+			),
+		])
+			.then(([holidays, refreshedAttendance, refreshedEmployees]) => {
 				setPublicHolidays(holidays);
 				setPublicHolidaysRangeKey(publicHolidaysPeriodKey);
 				setPublicHolidaysError("");
+				setAttendance(refreshedAttendance);
+				setEmployees(refreshedEmployees);
 			})
 			.catch((error: unknown) => {
-				console.error("Failed to refresh public holidays:", error);
+				console.error("Failed to refresh attendance after holiday update:", error);
 				setPublicHolidaysError(
 					error instanceof Error
 						? error.message
@@ -691,6 +715,7 @@ function AttendanceApp({
 				if (existingIndex >= 0) {
 					updated[existingIndex] = {
 						...updated[existingIndex],
+						value: "",
 						intervals: [
 							...updated[existingIndex].intervals,
 							...segment.intervals,
@@ -744,7 +769,10 @@ function AttendanceApp({
 			}));
 
 			const updated = withoutOldGroup.filter(
-				(record) => record.intervals.length > 0 || record.value.trim() !== "",
+				(record) =>
+					record.intervals.length > 0 ||
+					record.value.trim() !== "" ||
+					(record.crTransactions?.length ?? 0) > 0,
 			);
 
 			segments.forEach((segment) => {
@@ -757,6 +785,7 @@ function AttendanceApp({
 				if (existingIndex >= 0) {
 					updated[existingIndex] = {
 						...updated[existingIndex],
+						value: "",
 						intervals: [
 							...updated[existingIndex].intervals,
 							...segment.intervals,
@@ -800,7 +829,10 @@ function AttendanceApp({
 					),
 				}))
 				.filter(
-					(record) => record.intervals.length > 0 || record.value.trim() !== "",
+					(record) =>
+						record.intervals.length > 0 ||
+						record.value.trim() !== "" ||
+						(record.crTransactions?.length ?? 0) > 0,
 				),
 		);
 
@@ -1012,8 +1044,14 @@ function AttendanceApp({
       attendancePeriod.startDate,
       attendancePeriod.endDate,
     );
+    const refreshedEmployees = await getEmployees(
+      false,
+      attendancePeriod.startDate,
+      attendancePeriod.endDate,
+    );
 
     setAttendance(refreshedAttendance);
+    setEmployees(refreshedEmployees);
     setSaveMessage(
       publicHolidayFillResult.publicHolidaysCreatedCount > 0
         ? t("tools.attendanceSavedWithHolidays", {
