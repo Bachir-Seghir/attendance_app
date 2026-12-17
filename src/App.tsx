@@ -545,15 +545,25 @@ function AttendanceApp({
 
 	const handleExportExcel = async () => {
 		try {
+			let exportDepartment = "all";
+			if (user.role === "SUPER_ADMIN" || user.role === "MANAGER") {
+				exportDepartment = department;
+			} else if (user.role === "ATTENDANCE_OFFICER") {
+				const assignedDepartment = departments.find(
+					(item) => item.id === user.departmentId,
+				);
+				if (!assignedDepartment) {
+					throw new Error(t("tools.departmentUnavailable"));
+				}
+				exportDepartment = assignedDepartment.name;
+			}
+
 			await exportAttendanceExcel({
 				employees,
 				attendance,
 				startDate: attendancePeriod.startDate,
 				endDate: attendancePeriod.endDate,
-				department:
-					user.role === "SUPER_ADMIN" || user.role === "MANAGER"
-						? department
-						: "all",
+				department: exportDepartment,
 			});
 		} catch (error) {
 			alert(error instanceof Error ? error.message : t("tools.exportError"));
